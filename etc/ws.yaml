@@ -1,0 +1,23 @@
+Name: cash.ws.rpc
+ListenOn: :8878
+Etcd:
+  Hosts:
+    - etcd:2379
+  Key: cash.ws.rpc
+
+Redis:
+  Host: redis:6379
+  Type: node
+  Pass: ohEoQzPLaj
+  Key:
+
+Kafka:
+  Address:
+    - "kafka:9092"
+
+Log:
+  LogPath: "./logs/websocket.log"    # 日志文件路径
+  LogLevel: "debug"           # 日志级别 debug/info/warn/error
+  MaxBackups: 24          # 保存的文件个数
+  MaxAge: 7               # 日志文件保留时长(天)
+  ServerName: "websocket"       # 服务名称

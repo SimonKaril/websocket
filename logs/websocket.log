@@ -1,0 +1,121 @@
+2024-05-15T15:52:50.074+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-05-15T15:52:50.164+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-05-15T15:52:50.172+0800	info	Starting WebSocket server	{"serviceName": "websocket"}
+2024-05-15T15:53:17.664+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-05-15T15:53:17.713+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-05-15T15:53:17.722+0800	info	Starting WebSocket server	{"serviceName": "websocket"}
+2024-05-15T15:53:59.518+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-05-15T15:53:59.570+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-05-15T15:53:59.579+0800	info	Starting WebSocket server	{"serviceName": "websocket"}
+2024-05-20T19:43:36.600+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-05-20T19:43:36.644+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-05-20T19:43:36.654+0800	info	Starting WebSocket server	{"serviceName": "websocket"}
+2024-05-20T19:43:43.663+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-05-20T19:43:43.725+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-05-20T19:43:43.734+0800	info	Starting WebSocket server	{"serviceName": "websocket"}
+2024-06-07T21:14:09.679+0800	error	users create err(rpc dial: etcd://etcd:2379/cash.users.rpc, error: failed to exit idle mode: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-06-07T21:14:31.248+0800	error	redis connect err(redis connect error, addr: redis:6379: dial tcp: lookup redis: i/o timeout)	{"serviceName": "websocket"}
+2024-06-07T21:14:44.961+0800	error	users create err(rpc dial: etcd://etcd:2379/cash.users.rpc, error: failed to exit idle mode: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-06-07T21:15:06.565+0800	error	redis connect err(redis connect error, addr: redis:6379: dial tcp: lookup redis: i/o timeout)	{"serviceName": "websocket"}
+2024-06-07T21:15:50.310+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-07T21:15:50.330+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-07T21:16:45.637+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0001c5830 0xc0002d6b40 0xc00027bb00 0xc0004c5710}	{"serviceName": "websocket"}
+2024-06-07T21:17:50.318+0800	error	Key '%!s(int64=15497)' does not exist or has already expired.
+	{"serviceName": "websocket"}
+2024-06-07T21:17:50.319+0800	error	Error reading message(read tcp 127.0.0.1:8878->127.0.0.1:65097: use of closed network connection)	{"serviceName": "websocket"}
+2024-06-08T11:11:41.679+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0001c5830 0xc00023e640 0xc00024dac0 0xc000380630}	{"serviceName": "websocket"}
+2024-06-08T11:12:50.327+0800	error	Key '%!s(int64=15497)' does not exist or has already expired.
+	{"serviceName": "websocket"}
+2024-06-08T11:12:50.329+0800	error	Error reading message(read tcp 127.0.0.1:8878->127.0.0.1:57299: use of closed network connection)	{"serviceName": "websocket"}
+2024-06-08T14:34:42.805+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-08T14:34:42.822+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-08T16:26:53.022+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001401e0 0xc0008be4a0 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T16:27:33.639+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001401e0 0xc000457e20 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T16:55:34.117+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001c4a00 0xc00058da80 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:02:13.234+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc00046a3c0 0xc0000f31e0 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:05:54.181+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0000c05a0 0xc0000f2000 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:05:55.228+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001401e0 0xc0008a6780 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:10:53.079+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc000416be0 0xc000860480 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:12.863+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001c4a00 0xc000457a00 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:13.715+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001c4f00 0xc0008a7920 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:14.469+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc000416e60 0xc000693980 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:24.882+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc000417360 0xc0001953a0 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:26.061+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc000384820 0xc000195620 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:27.024+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0001c5400 0xc00055c600 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:42.614+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc00046a3c0 0xc00055d0e0 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-08T21:12:48.452+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc000372240 0xc0006621e0 0xc0006328c0 0xc0003725a0}	{"serviceName": "websocket"}
+2024-06-10T14:19:32.944+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-06-10T14:19:33.026+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-10T14:19:33.067+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-10T15:58:18.583+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-10T15:58:18.604+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-10T17:17:58.252+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-10T17:17:58.278+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T09:38:39.912+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-11T09:38:39.928+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T09:38:45.774+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-11T09:38:45.799+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T09:45:59.873+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-11T09:45:59.896+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T15:57:48.405+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-11T15:57:48.423+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T16:06:56.478+0800	error	users create err(rpc dial: etcd://192.168.86.179:2378/cash.users.rpc, error: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-06-11T16:06:56.546+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-11T16:06:56.576+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T16:08:51.238+0800	info	init kafka broker success	{"serviceName": "websocket"}
+2024-06-11T16:08:51.258+0800	info	Starting WebSocket/SSE server(:8878)	{"serviceName": "websocket"}
+2024-06-11T17:12:05.977+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000e88c0 0xc000668b80 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:12:09.186+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000e8960 0xc000280640 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:12:10.058+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000e88c0 0xc000668180 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:16:24.903+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0004743c0 0xc000129d40 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:04.821+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0002f6dc0 0xc000028900 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:05.794+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000002140 0xc000028a20 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:07.378+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000023c0 0xc000028b20 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:10.045+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000016140 0xc000684f40 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:10.909+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000032140 0xc000685100 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:11.623+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000323c0 0xc000685160 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:12.374+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000002640 0xc0000cdb60 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:21:13.051+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000162140 0xc000685320 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T17:59:54.997+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000016140 0xc000341a60 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:00:22.540+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000032140 0xc0006848c0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:00:25.415+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000016140 0xc000984ca0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:00:26.662+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0002f6b40 0xc000224740 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:01:18.430+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00011e820 0xc0000cd760 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:01:26.799+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000162280 0xc000668720 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:01:29.123+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000218140 0xc000668960 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:01:30.056+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00011efa0 0xc000029a40 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:02:23.413+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000e88c0 0xc000224080 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:02:24.826+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000378780 0xc000224600 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:03.119+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023e3c0 0xc000984a80 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:04.264+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0003d8e60 0xc000984ba0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:05.120+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023e820 0xc0002814e0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:06.813+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000474500 0xc0000ccf00 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:07.774+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000002140 0xc000281620 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:08.481+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000474780 0xc0000287e0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:17.473+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0003d9d60 0xc0000cd6e0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:18.619+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023e960 0xc000985000 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:19.317+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000032000 0xc0000cd880 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:28.551+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000474a00 0xc0009856c0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:45.782+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023eaa0 0xc0006857a0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:47.061+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000032280 0xc000669660 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:47.953+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000032500 0xc0006697c0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:49.004+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0000023c0 0xc0006698c0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:50.428+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023ebe0 0xc000942060 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:51.290+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0002f6dc0 0xc000669aa0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:52.476+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000016140 0xc0009423a0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:53.347+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000218140 0xc000669ce0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:54.882+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0002183c0 0xc000685a60 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:03:55.858+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00011e820 0xc000669e80 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:04:01.943+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00011efa0 0xc00086e260 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:06:26.147+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0002f6b40 0xc0009846e0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:19:31.217+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023e3c0 0xc0000cc660 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:19:34.005+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00023e820 0xc0000cc960 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:22:53.867+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00011e820 0xc000280600 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:22:54.859+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0002f6b40 0xc000280b40 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:23:23.338+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc00011efa0 0xc0000cd460 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:24:00.360+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000218140 0xc0000296e0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:24:53.571+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000218140 0xc0002246a0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:25:41.004+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc0003d8e60 0xc000685bc0 0xc000214900}	{"serviceName": "websocket"}
+2024-06-11T18:25:42.155+0800	info	收到kafka message &{cash.ws.topic.ws.send <nil> 0xc0000d9e60 0xc000016280 0xc000985de0 0xc000214900}	{"serviceName": "websocket"}
+2024-10-01T14:59:44.377+0800	error	users create err(rpc dial: etcd://etcd:2379/cash.users.rpc, error: failed to exit idle mode: context deadline exceeded, make sure rpc service "cash.users.rpc" is already started)	{"serviceName": "websocket"}
+2024-10-01T14:59:46.690+0800	error	redis connect err(redis connect error, addr: redis:6379: dial tcp: lookup redis: i/o timeout)	{"serviceName": "websocket"}

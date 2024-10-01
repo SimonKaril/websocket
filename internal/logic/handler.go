@@ -1,0 +1,150 @@
+package logic
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"git.168tzi.com/cash/common/idMaker"
+	"git.168tzi.com/cash/common/protocol/app"
+	"git.168tzi.com/cash/common/protocol/users"
+	"git.168tzi.com/cash/common/rpc"
+	"git.168tzi.com/cash/common/zaplog"
+	"git.168tzi.com/cash/websocket/internal/config"
+	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/zrpc"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+var UserClient zrpc.Client
+
+func InitLogic() {
+	userClient, err := rpc.NewUsersClient(config.Conf.Etcd.Hosts)
+	if err != nil {
+		zaplog.ZapLog.Errorf("users create err(%+v)", err)
+	}
+	UserClient = userClient
+}
+
+// "webOnline": 1,  "h5Online": 2,"iosOnline":3,"androidOnline": 4,"admin":5
+func getTerminalCode(terminalType string) (int64, error) {
+	terminalMappings := map[string]int64{
+		"webOnline":     int64(users.Platform_Web),
+		"h5Online":      int64(users.Platform_H5),
+		"iosOnline":     int64(users.Platform_IOS),
+		"androidOnline": int64(users.Platform_Android),
+	}
+
+	code, ok := terminalMappings[terminalType]
+	if !ok {
+		return 0, fmt.Errorf("unknown terminal type: %s", terminalType)
+	}
+
+	return code, nil
+}
+func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocketHandler, r *http.Request) {
+	defer wsConn.Close()
+	connMg := wh.Mg
+	platForm := r.URL.Query().Get("Platform")
+	platFormInt, err := getTerminalCode(platForm)
+	if err != nil {
+		zaplog.ZapLog.Errorf("received:PlatForm type unknown  %v\n", err)
+		return
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			// 如果context被取消，则关闭连接
+			zaplog.ZapLog.Errorf("Connection closed due to context cancellation")
+			return
+		default:
+			// 处理WebSocket消息
+			mt, message, err := wsConn.ReadMessage()
+			if err != nil {
+				zaplog.ZapLog.Errorf("Error reading message(%+v)", err)
+				return
+			}
+			webMessage := app.WsMsg{}
+			err = json.Unmarshal(message, &webMessage)
+			if err != nil {
+				zaplog.ZapLog.Errorf("Error reading message(%+v)", err)
+				return
+			}
+			zaplog.ZapLog.Debugf("Received message: %+v\n", webMessage)
+			userId := int64(0)
+			tmp := ctx.Value("userId")
+			if tmp != nil {
+				userId = tmp.(int64)
+			}
+			linkAddr := fmt.Sprintf("%s-%s", wsConn.RemoteAddr().String(), wsConn.LocalAddr().String())
+			// 第一次合法性验证
+			if userId == 0 {
+				tokenString := r.Header.Get("Authorization")
+				//支持websocket 通过url参数获取认证头
+				if tokenString == "" {
+					tokenString = r.URL.Query().Get("Authorization")
+				}
+				userId, err = wh.GetClaimInfo(tokenString)
+				if err != nil {
+					zaplog.ZapLog.Errorf("received:ParserToken is error  %d\n", userId)
+					_ = wsConn.Close()
+					return
+				}
+				ctx = context.WithValue(ctx, "userId", userId)
+
+				// 剔除这个用户之前的连接
+				connInfo, _ := wh.GetRedisConn(userId)
+				if connInfo != nil {
+					conn := connMg.GetConn(userId)
+					if conn != nil {
+						sendToWeb := &app.WsMsg{
+							Cmd:     app.WsCmdKickOut,
+							MsgId:   connInfo.MessageId,
+							MsgTime: time.Now().Unix(),
+							Data:    nil,
+						}
+						sendToWebBytes, _ := json.Marshal(sendToWeb)
+						_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
+						_ = conn.Close()
+						connMg.DeleteConn(userId)
+					} else {
+						// 之前连接在其他服务,通知其他服务
+						_ = wh.TellKafkaOffline(connInfo.Data.(string), userId, platFormInt)
+					}
+				}
+				// 将WebSocket连接添加到连接映射中
+				connMg.AddConn(userId, wsConn)
+			}
+
+			// 将接收到的数据存入redis
+			if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
+				zaplog.ZapLog.Errorf("Set userId to redis is error  %+v\n", userId)
+				return
+			}
+
+			// 心跳回应
+			if webMessage.Cmd == app.WsCmdHeartBeat {
+				messageInfo := fmt.Sprintf("Heartbeat comes from %d", userId)
+				messageIdStr := strconv.FormatInt(idMaker.GenerateId(), 10)
+				sendToWeb := &app.WsMsg{
+					Cmd:     app.WsCmdHeartBeat,
+					MsgId:   messageIdStr,
+					MsgTime: time.Now().Unix(),
+					Data:    messageInfo,
+				}
+				sendToWebBytes, _ := json.Marshal(sendToWeb)
+				err = wsConn.WriteMessage(mt, sendToWebBytes)
+				if err != nil {
+					// 关闭并删除链路
+					_ = wsConn.Close()
+					connMg.DeleteConn(userId)
+					_ = wh.DeleteRedisConn(userId)
+					break
+				}
+			} else { // todo 其他消息处理
+
+			}
+		}
+	}
+}
