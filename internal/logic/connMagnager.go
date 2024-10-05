@@ -10,6 +10,172 @@ import (
 	"time"
 )
 
+type Connection struct {
+	conn     *websocket.Conn
+	lastTime int64
+}
+
+type Links struct {
+	conns    map[int64]*Connection
+	JwtToken string
+	userType int32
+}
+
+type AdminConnManager struct {
+	rwMg     sync.RWMutex
+	mapUser  map[int64]*Links
+	ticker   *time.Ticker
+	interval time.Duration
+}
+
+func NewAdminConnManager() *AdminConnManager {
+	mg := &AdminConnManager{
+		rwMg:     sync.RWMutex{},
+		mapUser:  make(map[int64]*Links),
+		interval: base.WsConnectExpireTime * time.Second,
+	}
+	mg.startTimer()
+	return mg
+}
+
+func (p *AdminConnManager) startTimer() {
+	p.ticker = time.NewTicker(p.interval)
+	go p.TimerHandler()
+}
+
+func (p *AdminConnManager) AddConn(userId, connId int64, jwtToken string, userType int32, conn *websocket.Conn) []*websocket.Conn {
+	p.rwMg.Lock()
+	defer p.rwMg.Unlock()
+	isNew := true
+	var kickConns []*websocket.Conn
+	if links, ok := p.mapUser[userId]; ok {
+		if links.JwtToken != jwtToken {
+			for _, tmp := range links.conns {
+				kickConns = append(kickConns, tmp.conn)
+			}
+			delete(p.mapUser, userId)
+		} else {
+			links.conns[connId] = &Connection{
+				conn:     conn,
+				lastTime: time.Now().Unix(),
+			}
+			isNew = false
+		}
+	}
+	if isNew {
+		conns := make(map[int64]*Connection)
+		conns[connId] = &Connection{
+			conn:     conn,
+			lastTime: time.Now().Unix(),
+		}
+		p.mapUser[userId] = &Links{
+			conns:    conns,
+			JwtToken: jwtToken,
+			userType: userType,
+		}
+	}
+	return kickConns
+}
+
+func (p *AdminConnManager) SendAllConn(data []byte) {
+	p.rwMg.Lock()
+	defer p.rwMg.Unlock()
+	for userId, links := range p.mapUser {
+		delMap := make(map[int64]*Connection)
+		for connId, conn := range links.conns {
+			err := conn.conn.WriteMessage(websocket.TextMessage, data)
+			if err != nil {
+				zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+				//删除链接map
+				delMap[connId] = conn
+			}
+		}
+		for connId, conn := range delMap {
+			_ = conn.conn.Close()
+			delete(links.conns, connId)
+		}
+		if len(links.conns) <= 0 {
+			delete(p.mapUser, userId)
+		}
+	}
+}
+
+// 发送消息
+func (p *AdminConnManager) SendMessage(data []byte, userId int64) {
+	p.rwMg.Lock()
+	defer p.rwMg.Unlock()
+	if links, ok := p.mapUser[userId]; ok {
+		for connId, conn := range links.conns {
+			if err := conn.conn.WriteMessage(websocket.TextMessage, data); err != nil {
+				zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+				//删除链接map
+				_ = conn.conn.Close()
+				delete(links.conns, connId)
+			}
+		}
+	}
+}
+
+// 心跳续命
+func (p *AdminConnManager) ConnExtendLife(userId, connId int64) {
+	p.rwMg.Lock()
+	defer p.rwMg.Unlock()
+	if links, ok := p.mapUser[userId]; ok {
+		if conn, ok := links.conns[connId]; ok {
+			conn.lastTime = time.Now().Unix()
+		}
+	}
+}
+
+// 删除当前用户的其中一条链接
+func (p *AdminConnManager) DeleteConn(userId, connId int64) bool {
+	p.rwMg.Lock()
+	defer p.rwMg.Unlock()
+	isDel := false
+	if links, ok := p.mapUser[userId]; ok {
+		if conn, ok := links.conns[connId]; ok {
+			isDel = true
+			_ = conn.conn.Close()
+			delete(links.conns, connId)
+		}
+		if len(links.conns) <= 0 {
+			delete(p.mapUser, userId)
+		}
+	}
+	return isDel
+}
+
+// 删除当前用户所有链接
+func (p *AdminConnManager) DeleteLink(userId int64) {
+	p.rwMg.Lock()
+	defer p.rwMg.Unlock()
+	if links, ok := p.mapUser[userId]; ok {
+		for connId, conn := range links.conns {
+			_ = conn.conn.Close()
+			delete(links.conns, connId)
+		}
+	}
+	delete(p.mapUser, userId)
+}
+
+func (p *AdminConnManager) TimerHandler() {
+	for range p.ticker.C {
+		p.rwMg.Lock()
+		for userId, links := range p.mapUser {
+			for connId, conn := range links.conns {
+				if time.Now().Unix()-conn.lastTime > int64(p.interval.Seconds()) {
+					_ = conn.conn.Close()
+					delete(links.conns, connId)
+				}
+			}
+			if len(links.conns) <= 0 {
+				delete(p.mapUser, userId)
+			}
+		}
+		p.rwMg.Unlock()
+	}
+}
+
 type ConnMg struct {
 	rw       sync.RWMutex
 	m        map[int64]*websocket.Conn
@@ -62,10 +228,10 @@ func (p *ConnMg) SendAllConn(data []byte) {
 		p.DeleteConn(userId)
 	}
 }
-func (p *ConnMg) SendMessage(data []byte, userId int64) {
+func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
 	conn := p.GetConn(userId)
 	if conn == nil {
-		return
+		return false
 	}
 	err := conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
@@ -74,6 +240,7 @@ func (p *ConnMg) SendMessage(data []byte, userId int64) {
 		_ = conn.Close()
 		p.DeleteConn(userId)
 	}
+	return true
 }
 func (p *ConnMg) DeleteConn(userId int64) *ConnMg {
 	p.rw.Lock()
