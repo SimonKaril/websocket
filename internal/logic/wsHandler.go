@@ -25,13 +25,15 @@ type WebSocketHandler struct {
 	redisCli *redis.Redis
 	kafka    broker.Broker
 	Mg       *ConnMg
+	adminMng *AdminConnManager
 }
 
-func NewWebSocketHandler(rdCli *redis.Redis, bk broker.Broker, mg *ConnMg) *WebSocketHandler {
+func NewWebSocketHandler(rdCli *redis.Redis, bk broker.Broker, mg *ConnMg, adminMng *AdminConnManager) *WebSocketHandler {
 	return &WebSocketHandler{
 		redisCli: rdCli,
 		kafka:    bk,
 		Mg:       mg,
+		adminMng: adminMng,
 	}
 }
 
@@ -61,85 +63,81 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 
 	zaplog.ZapLog.Infof("收到kafka message %v", event)
 
-	req := &mqMsg.WsMessage{}
-	if err = json.Unmarshal(event.Message().Body, req); err != nil {
+	wsMsg := &mqMsg.WsMessage{}
+	if err = json.Unmarshal(event.Message().Body, wsMsg); err != nil {
 		zaplog.ZapLog.Errorf("kafka message Unmarshal err(%v)", err)
 		return
 	}
-	// req.To  表示接收者是所有用户，发送给所有用户
-	if len(req.To) == 0 {
+	// wsMsg.To  表示接收者是所有用户，发送给所有用户
+	if len(wsMsg.To) == 0 {
 		sendToWebBytes, err := p.ProcessDataToSend(event.Message().Body)
 		if err != nil {
 			zaplog.ZapLog.Errorf("ProcessDataToSend err(%+v) ", err)
 			return err
 		}
+		// C端用户
 		p.Mg.SendAllConn(sendToWebBytes)
+		// B端用户
+		p.adminMng.SendAllConn(sendToWebBytes)
 		return err
 	}
-	// req.To 不为nil ，处理用户列表id
-	for _, receiveId := range req.To {
+	// wsMsg.To 不为nil ，处理用户列表id
+	for _, receiveId := range wsMsg.To {
 		//本地链接 踢下线直接发送 “kickOut”
-		if req.Cmd == app.WsCmdKickOut {
-			conn := p.Mg.GetConn(receiveId)
-			//非本地链接
-			if conn == nil {
-				continue
+		if wsMsg.Cmd == app.WsCmdKickOut {
+			sendMsg := &app.WsMsg{
+				Cmd:     app.WsCmdKickOut,
+				MsgTime: time.Now().Unix(),
 			}
-			if req.Data == nil {
-				zaplog.ZapLog.Debugf("kick out (%+v)", req)
-				sendToWeb := &app.WsMsg{
-					Cmd:     app.WsCmdKickOut,
-					MsgId:   "",
-					MsgTime: time.Now().Unix(),
-					Data:    nil,
+			sendData, _ := json.Marshal(sendMsg)
+			if wsMsg.Data == nil {
+				// C端用户
+				if p.Mg.SendMessage(sendData, receiveId) {
+					// 清除redis信息.删除mysql 在线状态
+					if err := p.DeleteRedisConn(receiveId); err != nil {
+						zaplog.ZapLog.Errorf("Del userId : %d of redis and mysql is err %s \n", wsMsg.To, err)
+						return err
+					}
 				}
-				sendToWebBytes, _ := json.Marshal(sendToWeb)
-				if err = conn.WriteMessage(websocket.TextMessage, sendToWebBytes); err != nil {
-					zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
-				}
-				// 关闭ws
-				_ = conn.Close()
-				// 删除链路
-				p.Mg.DeleteConn(receiveId)
-				// 清除redis信息.删除mysql 在线状态
-				if err := p.DeleteRedisConn(receiveId); err != nil {
-					zaplog.ZapLog.Errorf("Del userId : %d of redis and mysql is err %s \n", req.To, err)
-					return err
-				}
+				// B端用户
+				p.adminMng.SendMessage(sendData, receiveId)
 			} else {
-				// 多条链路，剔除老得线路
-				linkAddr := fmt.Sprintf("%s-%s", conn.RemoteAddr().String(), conn.LocalAddr().String())
-				if linkAddr == req.Data {
-					sendToWeb := &app.WsMsg{
-						Cmd:     app.WsCmdKickOut,
-						MsgId:   "",
-						MsgTime: time.Now().Unix(),
-						Data:    nil,
+				// C端用户
+				conn := p.Mg.GetConn(receiveId)
+				if conn != nil {
+					// 多条链路，剔除老得线路
+					linkAddr := fmt.Sprintf("%s-%s", conn.RemoteAddr().String(), conn.LocalAddr().String())
+					if linkAddr == wsMsg.Data {
+						if err = conn.WriteMessage(websocket.TextMessage, sendData); err != nil {
+							zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+						}
+						_ = conn.Close()
+						p.Mg.DeleteConn(receiveId)
 					}
-					sendToWebBytes, _ := json.Marshal(sendToWeb)
-					if err = conn.WriteMessage(websocket.TextMessage, sendToWebBytes); err != nil {
-						zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
-					}
-					_ = conn.Close()
-					p.Mg.DeleteConn(receiveId)
 				}
+				// B端用户
+				p.adminMng.SendMessage(sendData, receiveId)
+				p.adminMng.DeleteLink(receiveId)
 			}
 		} else {
 			// 其他消息
-			sendToWebBytes, err := p.ProcessDataToSend(event.Message().Body)
+			sendData, err := p.ProcessDataToSend(event.Message().Body)
 			if err != nil {
 				zaplog.ZapLog.Errorf("ProcessDataToSend err(%+v)", err)
 				return err
 			}
-			p.Mg.SendMessage(sendToWebBytes, receiveId)
+			// C端用户
+			p.Mg.SendMessage(sendData, receiveId)
+			// B端用户
+			p.adminMng.SendMessage(sendData, receiveId)
 		}
 	}
 	return nil
 }
 
-func (p *WebSocketHandler) GetClaimInfo(tokenString string) (int64, error) {
+func (p *WebSocketHandler) GetClaimInfo(tokenString string) (*users.JwtCustomInfo, error) {
 	if len(tokenString) < len(base.PreToken) {
-		return 0, errors.New("Authorization Token is err")
+		return nil, errors.New("Authorization Token is err")
 	}
 	token := tokenString
 	if strings.Contains(token, base.PreToken) {
@@ -150,12 +148,12 @@ func (p *WebSocketHandler) GetClaimInfo(tokenString string) (int64, error) {
 	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(context.Background(), &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
 		zaplog.ZapLog.Errorf("VerifyToken user rpc err (%+v)", err)
-		return 0, err
+		return nil, err
 	}
 	if rest.BaseResp.Code != svcErr.Success {
-		return 0, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
+		return nil, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
 	}
-	return rest.Info.UserId, nil
+	return rest.Info, nil
 }
 
 func (p *WebSocketHandler) SetRedisConn(linkAddr string, message []byte, userId, platForm int64) error {

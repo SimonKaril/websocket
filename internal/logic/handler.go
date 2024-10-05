@@ -48,6 +48,8 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 	connMg := wh.Mg
 	platForm := r.URL.Query().Get("Platform")
 	platFormInt, err := getTerminalCode(platForm)
+	connId := idMaker.GenerateId()
+	userType := int32(users.UserType_UserTypeMember)
 	if err != nil {
 		zaplog.ZapLog.Errorf("received:PlatForm type unknown  %v\n", err)
 		return
@@ -85,42 +87,61 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 				if tokenString == "" {
 					tokenString = r.URL.Query().Get("Authorization")
 				}
-				userId, err = wh.GetClaimInfo(tokenString)
+				jwtInfo, err := wh.GetClaimInfo(tokenString)
 				if err != nil {
 					zaplog.ZapLog.Errorf("received:ParserToken is error  %d\n", userId)
 					_ = wsConn.Close()
 					return
 				}
+				userId = jwtInfo.UserId
+				userType = jwtInfo.UserType
 				ctx = context.WithValue(ctx, "userId", userId)
 
-				// 剔除这个用户之前的连接
-				connInfo, _ := wh.GetRedisConn(userId)
-				if connInfo != nil {
-					conn := connMg.GetConn(userId)
-					if conn != nil {
+				if userType <= int32(users.UserType_UserTypeMember) {
+					// 如果是会员或者游客,则需要剔除之前的连接
+					connInfo, _ := wh.GetRedisConn(userId)
+					if connInfo != nil {
+						conn := connMg.GetConn(userId)
+						if conn != nil {
+							sendToWeb := &app.WsMsg{
+								Cmd:     app.WsCmdKickOut,
+								MsgId:   connInfo.MessageId,
+								MsgTime: time.Now().Unix(),
+								Data:    nil,
+							}
+							sendToWebBytes, _ := json.Marshal(sendToWeb)
+							_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
+							_ = conn.Close()
+							connMg.DeleteConn(userId)
+						} else {
+							// 之前连接在其他服务,通知其他服务
+							_ = wh.TellKafkaOffline(connInfo.Data.(string), userId, platFormInt)
+						}
+					}
+					// 将WebSocket连接添加到连接映射中
+					connMg.AddConn(userId, wsConn)
+					// 将接收到的数据存入redis
+					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
+						zaplog.ZapLog.Errorf("Set userId to redis is error  %+v\n", userId)
+						return
+					}
+				} else {
+					// B端用户
+					kickConns := wh.adminMng.AddConn(userId, connId, tokenString, jwtInfo.UserType, wsConn)
+					// 剔除老链接
+					if len(kickConns) > 0 {
 						sendToWeb := &app.WsMsg{
 							Cmd:     app.WsCmdKickOut,
-							MsgId:   connInfo.MessageId,
 							MsgTime: time.Now().Unix(),
-							Data:    nil,
+							Data:    "kick out",
 						}
 						sendToWebBytes, _ := json.Marshal(sendToWeb)
-						_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
-						_ = conn.Close()
-						connMg.DeleteConn(userId)
-					} else {
-						// 之前连接在其他服务,通知其他服务
-						_ = wh.TellKafkaOffline(connInfo.Data.(string), userId, platFormInt)
+						for _, conn := range kickConns {
+							_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
+							_ = conn.Close()
+						}
 					}
 				}
-				// 将WebSocket连接添加到连接映射中
-				connMg.AddConn(userId, wsConn)
-			}
-
-			// 将接收到的数据存入redis
-			if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-				zaplog.ZapLog.Errorf("Set userId to redis is error  %+v\n", userId)
-				return
 			}
 
 			// 心跳回应
@@ -134,13 +155,25 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					Data:    messageInfo,
 				}
 				sendToWebBytes, _ := json.Marshal(sendToWeb)
-				err = wsConn.WriteMessage(mt, sendToWebBytes)
-				if err != nil {
-					// 关闭并删除链路
-					_ = wsConn.Close()
-					connMg.DeleteConn(userId)
-					_ = wh.DeleteRedisConn(userId)
-					break
+				if userType <= int32(users.UserType_UserTypeMember) {
+					err = wsConn.WriteMessage(mt, sendToWebBytes)
+					if err != nil {
+						// 关闭并删除链路
+						_ = wsConn.Close()
+						connMg.DeleteConn(userId)
+						_ = wh.DeleteRedisConn(userId)
+						break
+					}
+				} else {
+					// B端用户
+					err = wsConn.WriteMessage(mt, sendToWebBytes)
+					if err != nil {
+						if !wh.adminMng.DeleteConn(userId, connId) {
+							_ = wsConn.Close()
+						}
+						break
+					}
+					wh.adminMng.ConnExtendLife(userId, connId)
 				}
 			} else { // todo 其他消息处理
 

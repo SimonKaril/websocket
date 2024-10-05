@@ -47,7 +47,9 @@ func main() {
 	}
 	zaplog.ZapLog.Info("init kafka broker success")
 	newConn := logic.NewConnMg(redisCli)
-	wsHandler := logic.NewWebSocketHandler(redisCli, bk, newConn)
+	// B端连接管理
+	adminConnManager := logic.NewAdminConnManager()
+	wsHandler := logic.NewWebSocketHandler(redisCli, bk, newConn, adminConnManager)
 	if _, err := bk.Subscribe(mqMsg.TopicWsSend, wsHandler.KafkaHandler, func(opt *broker.SubscribeOptions) {
 		opt.AutoAck = false
 	}); err != nil {
