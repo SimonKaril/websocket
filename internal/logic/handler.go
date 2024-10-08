@@ -164,11 +164,12 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 						_ = wh.DeleteRedisConn(userId)
 						break
 					}
-					// 将接收到的数据存入redis
+					// 将接收到的数据存入redis,其他位置登录时剔出链接
 					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
 						zaplog.ZapLog.Errorf("Heartbeat Set userId to redis is error  %+v\n", userId)
 						return
 					}
+					wh.Mg.ConnExtendLife(userId)
 				} else {
 					// B端用户
 					err = wsConn.WriteMessage(mt, sendToWebBytes)
