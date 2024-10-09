@@ -103,7 +103,7 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 				p.adminMng.SendMessage(sendData, receiveId)
 			} else {
 				// C端用户
-				conn := p.Mg.GetConn(receiveId)
+				conn, _ := p.Mg.GetConn(receiveId)
 				if conn != nil {
 					// 多条链路，剔除老得线路
 					linkAddr := fmt.Sprintf("%s-%s", conn.RemoteAddr().String(), conn.LocalAddr().String())
