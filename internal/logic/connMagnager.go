@@ -209,11 +209,17 @@ func (p *ConnMg) AddConn(userId int64, conn *websocket.Conn) *ConnMg {
 	return p
 }
 
-func (p *ConnMg) GetConn(userId int64) *websocket.Conn {
+func (p *ConnMg) GetConn(userId int64) (*websocket.Conn, error) {
 	p.rw.RLock()
 	defer p.rw.RUnlock()
-	return p.m[userId].conn
+
+	conn, exists := p.m[userId]
+	if !exists {
+		return nil, fmt.Errorf("connection not found for user ID: %d", userId)
+	}
+	return conn.conn, nil
 }
+
 func (p *ConnMg) SendAllConn(data []byte) {
 	p.rw.RLock()
 	delMap := make(map[int64]*websocket.Conn)
@@ -232,11 +238,16 @@ func (p *ConnMg) SendAllConn(data []byte) {
 	}
 }
 func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
-	conn := p.GetConn(userId)
+	conn, err := p.GetConn(userId)
+	if err != nil {
+		// 处理连接不存在的情况
+		zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+		return false
+	}
 	if conn == nil {
 		return false
 	}
-	err := conn.WriteMessage(websocket.TextMessage, data)
+	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
 		zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
 		//删除链接map

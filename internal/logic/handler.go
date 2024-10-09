@@ -101,7 +101,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					// 如果是会员或者游客,则需要剔除之前的连接
 					connInfo, _ := wh.GetRedisConn(userId)
 					if connInfo != nil {
-						conn := connMg.GetConn(userId)
+						conn, _ := connMg.GetConn(userId)
 						if conn != nil {
 							sendToWeb := &app.WsMsg{
 								Cmd:     app.WsCmdKickOut,
