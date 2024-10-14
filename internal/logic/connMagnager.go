@@ -178,7 +178,7 @@ func (p *AdminConnManager) TimerHandler() {
 
 type ConnMg struct {
 	rw       sync.RWMutex
-	m        map[int64]*websocket.Conn
+	m        map[int64]*Connection
 	ticker   *time.Ticker
 	interval time.Duration
 	redisCli *redis.Redis
@@ -187,7 +187,7 @@ type ConnMg struct {
 func NewConnMg(redisCli *redis.Redis) *ConnMg {
 	conn := &ConnMg{
 		rw:       sync.RWMutex{},
-		m:        make(map[int64]*websocket.Conn),
+		m:        make(map[int64]*Connection),
 		redisCli: redisCli,
 		interval: base.WsConnectExpireTime * time.Second,
 	}
@@ -202,24 +202,33 @@ func (p *ConnMg) startTimer() {
 func (p *ConnMg) AddConn(userId int64, conn *websocket.Conn) *ConnMg {
 	p.rw.Lock()
 	defer p.rw.Unlock()
-	p.m[userId] = conn
+	p.m[userId] = &Connection{
+		conn:     conn,
+		lastTime: time.Now().Unix(),
+	}
 	return p
 }
 
-func (p *ConnMg) GetConn(userId int64) *websocket.Conn {
+func (p *ConnMg) GetConn(userId int64) (*websocket.Conn, error) {
 	p.rw.RLock()
 	defer p.rw.RUnlock()
-	return p.m[userId]
+
+	conn, exists := p.m[userId]
+	if !exists {
+		return nil, fmt.Errorf("connection not found for user ID: %d", userId)
+	}
+	return conn.conn, nil
 }
+
 func (p *ConnMg) SendAllConn(data []byte) {
 	p.rw.RLock()
 	delMap := make(map[int64]*websocket.Conn)
 	for userId, conn := range p.m {
-		err := conn.WriteMessage(websocket.TextMessage, data)
+		err := conn.conn.WriteMessage(websocket.TextMessage, data)
 		if err != nil {
 			zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
 			//删除链接map
-			delMap[userId] = conn
+			delMap[userId] = conn.conn
 		}
 	}
 	p.rw.RUnlock()
@@ -229,11 +238,16 @@ func (p *ConnMg) SendAllConn(data []byte) {
 	}
 }
 func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
-	conn := p.GetConn(userId)
+	conn, err := p.GetConn(userId)
+	if err != nil {
+		// 处理连接不存在的情况
+		zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+		return false
+	}
 	if conn == nil {
 		return false
 	}
-	err := conn.WriteMessage(websocket.TextMessage, data)
+	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
 		zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
 		//删除链接map
@@ -257,26 +271,33 @@ func (p *ConnMg) DeleteRedisConn(userId int64) error {
 }
 func (p *ConnMg) PeriodicCheck() {
 	for range p.ticker.C {
-		for userId, conn := range p.m {
-			// 查询Redis中对应userid的键值是否过期
-			ttl, err := p.redisCli.Ttl(fmt.Sprintf(base.UserWebSocket, userId))
-			if err != nil {
-				zaplog.ZapLog.Errorf("Error getting TTL for key '%d': %v", userId, err)
-				return
-			}
-			switch ttl {
-			case -2:
+		p.rw.Lock()
+		expiredUsers := []int64{}
+		for userId, connInfo := range p.m {
+			if time.Now().Unix()-connInfo.lastTime > int64(p.interval.Seconds()) {
 				zaplog.ZapLog.Infof("Key '%d' does not exist or has already expired.", userId)
 				messageInfo := fmt.Sprintf("%d connect TimeOut", userId)
-				_ = conn.WriteMessage(websocket.TextMessage, []byte(messageInfo))
-				_ = conn.Close()
-				p.DeleteConn(userId)
-				_ = p.DeleteRedisConn(userId)
-			case -1:
-				zaplog.ZapLog.Infof("Key '%d' does not have an expiration set.", userId)
-			default:
-
+				_ = connInfo.conn.WriteMessage(websocket.TextMessage, []byte(messageInfo))
+				expiredUsers = append(expiredUsers, userId)
 			}
 		}
+		for _, userId := range expiredUsers {
+			connInfo := p.m[userId]
+			if connInfo != nil {
+				_ = connInfo.conn.Close()
+				delete(p.m, userId)
+			}
+		}
+		p.rw.Unlock()
+	}
+}
+
+// 心跳续命
+func (p *ConnMg) ConnExtendLife(userId int64) {
+	p.rw.Lock()
+	conn, ok := p.m[userId] // 获取连接时加锁
+	p.rw.Unlock()           // 尽早解锁，减小锁持有时间
+	if ok {
+		conn.lastTime = time.Now().Unix() // 更新最后活动时间
 	}
 }
