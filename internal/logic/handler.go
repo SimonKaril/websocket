@@ -141,6 +141,10 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 							_ = conn.Close()
 						}
 					}
+					// 写状态到redis
+					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
+						zaplog.ZapLog.Errorf("Set userId to redis is error  %+v", userId)
+					}
 				}
 			}
 
@@ -180,6 +184,10 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 						break
 					}
 					wh.adminMng.ConnExtendLife(userId, connId)
+					// 为redis里面的状态更新时间
+					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
+						zaplog.ZapLog.Errorf("Heartbeat Set userId to redis is error %d", userId)
+					}
 				}
 			} else { // todo 其他消息处理
 
