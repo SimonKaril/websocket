@@ -3,7 +3,7 @@ module git.168tzi.com/cash/websocket
 go 1.22.2
 
 require (
-	git.168tzi.com/cash/common v0.0.0-20241001054529-4e2fd56e9263
+	git.168tzi.com/cash/common v1.1.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/pkg/errors v0.9.1
 	github.com/zeromicro/go-zero v1.7.2

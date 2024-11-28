@@ -101,6 +101,8 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 				}
 				// B端用户
 				p.adminMng.SendMessage(sendData, receiveId)
+				p.adminMng.DeleteLink(receiveId)
+				_ = p.DeleteRedisConn(receiveId)
 			} else {
 				// C端用户
 				conn, _ := p.Mg.GetConn(receiveId)
