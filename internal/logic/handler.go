@@ -7,10 +7,9 @@ import (
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
-	"git.168tzi.com/cash/common/rpc"
-	"git.168tzi.com/cash/common/zaplog"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/zrpc"
 	"net/http"
 	"strconv"
@@ -19,10 +18,11 @@ import (
 
 var UserClient zrpc.Client
 
-func InitLogic() {
-	userClient, err := rpc.NewUsersClient(config.Conf.Etcd.Hosts)
+func InitUserClient(c *config.Config) {
+	userClient, err := zrpc.NewClient(c.UsersRpc)
 	if err != nil {
-		zaplog.ZapLog.Errorf("users create err(%+v)", err)
+		logx.Errorf("users create err(%+v)", err)
+		panic(0)
 	}
 	UserClient = userClient
 }
@@ -51,29 +51,29 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 	connId := idMaker.GenerateId()
 	userType := int32(users.UserType_UserTypeMember)
 	if err != nil {
-		zaplog.ZapLog.Errorf("received:PlatForm type unknown  %v\n", err)
+		logx.Errorf("received:PlatForm type unknown  %v\n", err)
 		return
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			// 如果context被取消，则关闭连接
-			zaplog.ZapLog.Errorf("Connection closed due to context cancellation")
+			logx.Errorf("Connection closed due to context cancellation")
 			return
 		default:
 			// 处理WebSocket消息
 			mt, message, err := wsConn.ReadMessage()
 			if err != nil {
-				zaplog.ZapLog.Errorf("Error reading message(%+v)", err)
+				logx.Errorf("Error reading message(%+v)", err)
 				return
 			}
 			webMessage := app.WsMsg{}
 			err = json.Unmarshal(message, &webMessage)
 			if err != nil {
-				zaplog.ZapLog.Errorf("Error reading message(%+v)", err)
+				logx.Errorf("Error reading message(%+v)", err)
 				return
 			}
-			zaplog.ZapLog.Debugf("Received message: %+v\n", webMessage)
+			logx.Debugf("Received message: %+v\n", webMessage)
 			userId := int64(0)
 			tmp := ctx.Value("userId")
 			if tmp != nil {
@@ -89,7 +89,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 				}
 				jwtInfo, err := wh.GetClaimInfo(tokenString)
 				if err != nil {
-					zaplog.ZapLog.Errorf("received:ParserToken is error  %d\n", userId)
+					logx.Errorf("received:ParserToken is error  %d\n", userId)
 					_ = wsConn.Close()
 					return
 				}
@@ -122,7 +122,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					connMg.AddConn(userId, wsConn)
 					// 将接收到的数据存入redis
 					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						zaplog.ZapLog.Errorf("Set userId to redis is error  %+v\n", userId)
+						logx.Errorf("Set userId to redis is error  %+v\n", userId)
 						return
 					}
 				} else {
@@ -143,7 +143,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					}
 					// 写状态到redis
 					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						zaplog.ZapLog.Errorf("Set userId to redis is error  %+v", userId)
+						logx.Errorf("Set userId to redis is error  %+v", userId)
 					}
 				}
 			}
@@ -170,7 +170,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					}
 					// 将接收到的数据存入redis,其他位置登录时剔出链接
 					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						zaplog.ZapLog.Errorf("Heartbeat Set userId to redis is error  %+v\n", userId)
+						logx.Errorf("Heartbeat Set userId to redis is error  %+v\n", userId)
 						return
 					}
 					wh.Mg.ConnExtendLife(userId)
@@ -186,7 +186,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					wh.adminMng.ConnExtendLife(userId, connId)
 					// 为redis里面的状态更新时间
 					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						zaplog.ZapLog.Errorf("Heartbeat Set userId to redis is error %d", userId)
+						logx.Errorf("Heartbeat Set userId to redis is error %d", userId)
 					}
 				}
 			} else { // todo 其他消息处理
