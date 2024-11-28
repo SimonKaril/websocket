@@ -10,10 +10,10 @@ import (
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
-	"git.168tzi.com/cash/common/zaplog"
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/gorilla/websocket"
 	"github.com/pkg/errors"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 	"strconv"
 	"strings"
@@ -61,18 +61,18 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 		_ = event.Ack() //
 	}()
 
-	zaplog.ZapLog.Infof("收到kafka message %v", event)
+	logx.Infof("收到kafka message %v", event)
 
 	wsMsg := &mqMsg.WsMessage{}
 	if err = json.Unmarshal(event.Message().Body, wsMsg); err != nil {
-		zaplog.ZapLog.Errorf("kafka message Unmarshal err(%v)", err)
+		logx.Errorf("kafka message Unmarshal err(%v)", err)
 		return
 	}
 	// wsMsg.To  表示接收者是所有用户，发送给所有用户
 	if len(wsMsg.To) == 0 {
 		sendToWebBytes, err := p.ProcessDataToSend(event.Message().Body)
 		if err != nil {
-			zaplog.ZapLog.Errorf("ProcessDataToSend err(%+v) ", err)
+			logx.Errorf("ProcessDataToSend err(%+v) ", err)
 			return err
 		}
 		// C端用户
@@ -95,7 +95,7 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 				if p.Mg.SendMessage(sendData, receiveId) {
 					// 清除redis信息.删除mysql 在线状态
 					if err := p.DeleteRedisConn(receiveId); err != nil {
-						zaplog.ZapLog.Errorf("Del userId : %d of redis and mysql is err %s \n", wsMsg.To, err)
+						logx.Errorf("Del userId : %d of redis and mysql is err %s \n", wsMsg.To, err)
 						return err
 					}
 				}
@@ -109,7 +109,7 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 					linkAddr := fmt.Sprintf("%s-%s", conn.RemoteAddr().String(), conn.LocalAddr().String())
 					if linkAddr == wsMsg.Data {
 						if err = conn.WriteMessage(websocket.TextMessage, sendData); err != nil {
-							zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+							logx.Errorf("WriteMessage failed   %+v", err)
 						}
 						_ = conn.Close()
 						p.Mg.DeleteConn(receiveId)
@@ -123,7 +123,7 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 			// 其他消息
 			sendData, err := p.ProcessDataToSend(event.Message().Body)
 			if err != nil {
-				zaplog.ZapLog.Errorf("ProcessDataToSend err(%+v)", err)
+				logx.Errorf("ProcessDataToSend err(%+v)", err)
 				return err
 			}
 			// C端用户
@@ -147,7 +147,7 @@ func (p *WebSocketHandler) GetClaimInfo(tokenString string) (*users.JwtCustomInf
 	//var req users.VerifyLoginTokenRequest
 	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(context.Background(), &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
-		zaplog.ZapLog.Errorf("VerifyToken user rpc err (%+v)", err)
+		logx.Errorf("VerifyToken user rpc err (%+v)", err)
 		return nil, err
 	}
 	if rest.BaseResp.Code != svcErr.Success {
@@ -160,7 +160,7 @@ func (p *WebSocketHandler) SetRedisConn(linkAddr string, message []byte, userId,
 	webMessage := app.WsMsg{}
 	err := json.Unmarshal(message, &webMessage)
 	if err != nil {
-		zaplog.ZapLog.Errorf("Error reading message(%+v)", err)
+		logx.Errorf("Error reading message(%+v)", err)
 		return err
 	}
 	messageIdStr := webMessage.MsgId
@@ -178,7 +178,7 @@ func (p *WebSocketHandler) SetRedisConn(linkAddr string, message []byte, userId,
 	bytes, _ := json.Marshal(connInfo)
 	setValue := string(bytes)
 	if err := p.redisCli.Setex(fmt.Sprintf(base.UserWebSocket, userId), setValue, base.WsConnectExpireTime); err != nil {
-		zaplog.ZapLog.Errorf("Set userId to redis is error  %+v\n", userId) //
+		logx.Errorf("Set userId to redis is error  %+v\n", userId) //
 		return err
 	}
 	return nil
@@ -187,13 +187,13 @@ func (p *WebSocketHandler) SetRedisConn(linkAddr string, message []byte, userId,
 func (p *WebSocketHandler) GetRedisConn(userId int64) (*mqMsg.WsMessage, error) {
 	data, err := p.redisCli.Get(fmt.Sprintf(base.UserWebSocket, userId))
 	if err != nil && !errors.Is(err, redis.Nil) {
-		zaplog.ZapLog.Errorf("Set userId to redis is error  %+v", userId)
+		logx.Errorf("Set userId to redis is error  %+v", userId)
 		return nil, err
 	}
 	if len(data) > 0 {
 		var connInfo mqMsg.WsMessage
 		if err = json.Unmarshal([]byte(data), &connInfo); err != nil {
-			zaplog.ZapLog.Errorf("json parse err(%+v)  %v", err, userId)
+			logx.Errorf("json parse err(%+v)  %v", err, userId)
 			return nil, err
 		}
 		return &connInfo, nil
@@ -203,7 +203,7 @@ func (p *WebSocketHandler) GetRedisConn(userId int64) (*mqMsg.WsMessage, error) 
 
 func (p *WebSocketHandler) DeleteRedisConn(userId int64) error {
 	if _, err := p.redisCli.Del(fmt.Sprintf(base.UserWebSocket, userId)); err != nil {
-		zaplog.ZapLog.Errorf("delete userId to redis is error  %+v\n", userId) //
+		logx.Errorf("delete userId to redis is error  %+v\n", userId) //
 		return err
 	}
 	return nil
@@ -213,7 +213,7 @@ func (p *WebSocketHandler) TellKafkaOffline(linkAddr string, userId, platForm in
 	sendTime := time.Now().Unix()
 	err := p.publishDataToMq(userId, sendTime, platForm, app.WsCmdKickOut, linkAddr)
 	if err != nil {
-		zaplog.ZapLog.Errorf("TellKafkaOffline Websocket Send Kafka err  %+v\n", err)
+		logx.Errorf("TellKafkaOffline Websocket Send Kafka err  %+v\n", err)
 		return err
 	}
 	return nil
@@ -221,7 +221,7 @@ func (p *WebSocketHandler) TellKafkaOffline(linkAddr string, userId, platForm in
 func (p *WebSocketHandler) ProcessDataToSend(data []byte) ([]byte, error) {
 	var dataInfo mqMsg.WsMessage
 	if err := json.Unmarshal(data, &dataInfo); err != nil {
-		zaplog.ZapLog.Errorf("json parse err(%+v) ", err)
+		logx.Errorf("json parse err(%+v) ", err)
 		return nil, err
 	}
 	messageIdStr := dataInfo.MessageId
@@ -236,7 +236,7 @@ func (p *WebSocketHandler) ProcessDataToSend(data []byte) ([]byte, error) {
 	}
 	webBytes, err := json.Marshal(sendToWeb)
 	if err != nil {
-		zaplog.ZapLog.Errorf("json marshal err(%+v)", err)
+		logx.Errorf("json marshal err(%+v)", err)
 		return nil, err
 	}
 	return webBytes, nil

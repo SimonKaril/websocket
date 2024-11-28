@@ -11,7 +11,6 @@ import (
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
-	"git.168tzi.com/cash/common/zaplog"
 	"git.168tzi.com/cash/websocket/base"
 	"git.168tzi.com/cash/websocket/base/sse"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -44,7 +43,7 @@ func VerifyLoginToken(ctx context.Context, tokenString string) (int64, error) {
 	//var req users.VerifyLoginTokenRequest
 	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
-		zaplog.ZapLog.Errorf("VerifyToken user rpc err (%+v)", err)
+		logx.Errorf("VerifyToken user rpc err (%+v)", err)
 		return 0, err
 	}
 	if rest.BaseResp.Code != svcErr.Success {

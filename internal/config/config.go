@@ -1,56 +1,44 @@
 package config
 
 import (
-	"flag"
-	"github.com/jinzhu/configor"
+	"github.com/zeromicro/go-zero/zrpc"
 )
-
-var (
-	confPath string
-	Conf     *Config
-)
-
-func init() {
-	flag.StringVar(&confPath, "f", "etc/ws.yaml", "default config path")
-}
-
-// Init init config.
-func Init() (err error) {
-	Conf = new(Config)
-	err = configor.Load(Conf, confPath)
-	return
-}
 
 type Config struct {
-	ListenOn string `yaml:"ListenOn"`
-	Etcd     Etcd   `yaml:"Etcd"`
-	Log      *Log   `yaml:"Log"`
-	Redis    *Redis `yaml:"Redis"`
-	Kafka    *Kafka `yaml:"Kafka"`
+	ListenOn string
+	Log      Logx
+	Redis    Redis
+	Kafka    Kafka
+	UsersRpc zrpc.RpcClientConf
 }
 
 type Redis struct {
-	Host string `yaml:"Host"`
-	Type string `yaml:"Type"`
-	Pass string `yaml:"Pass"`
-	Key  string `yaml:"Key"`
+	Host string
+	Type string
+	Pass string
+	Key  string
 }
 
 type Etcd struct {
-	Hosts []string `yaml:"Hosts"`
+	Hosts []string
 }
 type Kafka struct {
-	Address []string `yaml:"Address"`
+	Address []string
 }
 
-type Log struct {
-	LogPath    string `yaml:"LogPath"`    // 日志文件路径
-	LogLevel   string `yaml:"LogLevel"`   //日志级别 debug/info/warn/error
-	MaxBackups int    `yaml:"MaxBackups"` // 保存的文件个数
-	MaxAge     int    `yaml:"MaxAge"`     // 保存的天数， 没有的话不删除
-	ServerName string `yaml:"ServerName"` // 服务名称
-}
-type Tracer struct {
-	Name     string `yaml:"Name"`
-	Endpoint string `yaml:"Endpoint"`
+type Logx struct {
+	ServiceName         string `json:",optional"`
+	Mode                string `json:",default=console,options=[console,file,volume]"`
+	Encoding            string `json:",default=json,options=[json,plain]"`
+	TimeFormat          string `json:",optional"`
+	Path                string `json:",default=logs"`
+	Level               string `json:",default=info,options=[debug,info,error,severe]"`
+	MaxContentLength    uint32 `json:",optional"`
+	Compress            bool   `json:",optional"`
+	Stat                bool   `json:",default=true"`
+	KeepDays            int    `json:",optional"`
+	StackCooldownMillis int    `json:",default=100"`
+	MaxBackups          int    `json:",default=0"`
+	MaxSize             int    `json:",default=0"`
+	Rotation            string `json:",default=daily,options=[daily,size]"`
 }
