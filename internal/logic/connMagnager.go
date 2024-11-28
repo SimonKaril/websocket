@@ -2,9 +2,9 @@ package logic
 
 import (
 	"fmt"
-	"git.168tzi.com/cash/common/zaplog"
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 	"sync"
 	"time"
@@ -85,7 +85,7 @@ func (p *AdminConnManager) SendAllConn(data []byte) {
 		for connId, conn := range links.conns {
 			err := conn.conn.WriteMessage(websocket.TextMessage, data)
 			if err != nil {
-				zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+				logx.Errorf("WriteMessage failed   %+v", err)
 				//删除链接map
 				delMap[connId] = conn
 			}
@@ -107,7 +107,7 @@ func (p *AdminConnManager) SendMessage(data []byte, userId int64) {
 	if links, ok := p.mapUser[userId]; ok {
 		for connId, conn := range links.conns {
 			if err := conn.conn.WriteMessage(websocket.TextMessage, data); err != nil {
-				zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+				logx.Errorf("WriteMessage failed   %+v", err)
 				//删除链接map
 				_ = conn.conn.Close()
 				delete(links.conns, connId)
@@ -226,7 +226,7 @@ func (p *ConnMg) SendAllConn(data []byte) {
 	for userId, conn := range p.m {
 		err := conn.conn.WriteMessage(websocket.TextMessage, data)
 		if err != nil {
-			zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+			logx.Errorf("WriteMessage failed   %+v", err)
 			//删除链接map
 			delMap[userId] = conn.conn
 		}
@@ -241,7 +241,7 @@ func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
 	conn, err := p.GetConn(userId)
 	if err != nil {
 		// 处理连接不存在的情况
-		zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+		logx.Errorf("WriteMessage failed   %+v", err)
 		return false
 	}
 	if conn == nil {
@@ -249,7 +249,7 @@ func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
 	}
 	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
-		zaplog.ZapLog.Errorf("WriteMessage failed   %+v", err)
+		logx.Errorf("WriteMessage failed   %+v", err)
 		//删除链接map
 		_ = conn.Close()
 		p.DeleteConn(userId)
@@ -264,7 +264,7 @@ func (p *ConnMg) DeleteConn(userId int64) *ConnMg {
 }
 func (p *ConnMg) DeleteRedisConn(userId int64) error {
 	if _, err := p.redisCli.Del(fmt.Sprintf(base.UserWebSocket, userId)); err != nil {
-		zaplog.ZapLog.Errorf("delete userId to redis is error  %v", userId) //
+		logx.Errorf("delete userId to redis is error  %v", userId) //
 		return err
 	}
 	return nil
@@ -275,7 +275,7 @@ func (p *ConnMg) PeriodicCheck() {
 		expiredUsers := []int64{}
 		for userId, connInfo := range p.m {
 			if time.Now().Unix()-connInfo.lastTime > int64(p.interval.Seconds()) {
-				zaplog.ZapLog.Infof("Key '%d' does not exist or has already expired.", userId)
+				logx.Infof("Key '%d' does not exist or has already expired.", userId)
 				messageInfo := fmt.Sprintf("%d connect TimeOut", userId)
 				_ = connInfo.conn.WriteMessage(websocket.TextMessage, []byte(messageInfo))
 				expiredUsers = append(expiredUsers, userId)

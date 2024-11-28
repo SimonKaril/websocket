@@ -6,46 +6,44 @@ import (
 	"git.168tzi.com/cash/common/mq/kafka"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
-	"git.168tzi.com/cash/common/zaplog"
+	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"git.168tzi.com/cash/websocket/internal/logic"
 	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/core/conf"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 	"net/http"
 )
 
+var configFile = flag.String("f", "etc/ws.yaml", "the config file")
+
 func main() {
 	flag.Parse()
-	if err := config.Init(); err != nil {
-		panic(0)
-	}
+	var c config.Config
+	conf.MustLoad(*configFile, &c)
+	// 初始化日志
+	initLog(&c.Log)
+	// 初始化逻辑
+	logic.InitUserClient(&c)
 
-	zaplog.InitLogger(&zaplog.ZapConfig{
-		LogPath:      config.Conf.Log.LogPath,
-		LogLevel:     config.Conf.Log.LogPath,
-		MaxBackups:   config.Conf.Log.MaxBackups,
-		MaxAge:       config.Conf.Log.MaxAge,
-		ServerName:   config.Conf.Log.ServerName,
-		LogInConsole: true,
-	})
-
-	logic.InitLogic()
-
+	// 初始化redis
 	redisCli, err := redis.NewRedis(redis.RedisConf{
-		Host: config.Conf.Redis.Host,
-		Type: config.Conf.Redis.Type,
-		Pass: config.Conf.Redis.Pass,
+		Host: c.Redis.Host,
+		Type: c.Redis.Type,
+		Pass: c.Redis.Pass,
 	})
 	if err != nil || !redisCli.Ping() {
-		zaplog.ZapLog.Errorf("redis connect err(%+v)", err)
+		logx.Errorf("redis connect err(%+v)", err)
 		panic(0)
 	}
-	bk, err := kafka.NewKafkaBroker(config.Conf.Kafka.Address, kafka.PttRandom, kafka.CnmNewest)
+	// 初始化kafka
+	bk, err := kafka.NewKafkaBroker(c.Kafka.Address, kafka.PttRandom, kafka.CnmNewest)
 	if err != nil {
-		zaplog.ZapLog.Errorf("init kafka broker err (%v)", err)
+		logx.Errorf("init kafka broker err (%v)", err)
 		panic(0)
 	}
-	zaplog.ZapLog.Info("init kafka broker success")
+	logx.Info("init kafka broker success")
 	newConn := logic.NewConnMg(redisCli)
 	// B端连接管理
 	adminConnManager := logic.NewAdminConnManager()
@@ -53,7 +51,7 @@ func main() {
 	if _, err := bk.Subscribe(mqMsg.TopicWsSend, wsHandler.KafkaHandler, func(opt *broker.SubscribeOptions) {
 		opt.AutoAck = false
 	}); err != nil {
-		zaplog.ZapLog.Errorf("register sms subscriber err(%v)", err)
+		logx.Errorf("register sms subscriber err(%v)", err)
 		panic(0)
 	}
 
@@ -62,7 +60,7 @@ func main() {
 	if _, err := bk.Subscribe(mqMsg.TopicSseSend, sseHandler.KafkaHandler, func(opt *broker.SubscribeOptions) {
 		opt.AutoAck = false
 	}); err != nil {
-		zaplog.ZapLog.Errorf("register sse kafka subscriber err(%v)", err)
+		logx.Errorf("register sse kafka subscriber err(%v)", err)
 		panic(0)
 	}
 
@@ -76,10 +74,17 @@ func main() {
 
 	go sseHandler.SseHeartBeat()
 
-	zaplog.ZapLog.Infof("Starting WebSocket/SSE server(%+v)", config.Conf.ListenOn)
-	if err := http.ListenAndServe(config.Conf.ListenOn, nil); err != nil {
+	logx.Infof("Starting WebSocket/SSE server(%+v)", c.ListenOn)
+	if err := http.ListenAndServe(c.ListenOn, nil); err != nil {
 		panic(err)
 	}
+}
+
+func initLog(c *config.Logx) {
+	var logConf logx.LogConf
+	utils.CopyStruct(c, &logConf)
+	logx.MustSetup(logConf)
+	logx.DisableStat()
 }
 
 var (
@@ -93,7 +98,7 @@ var (
 func handler(wh *logic.WebSocketHandler, w http.ResponseWriter, r *http.Request) {
 	conn, err := upGrader.Upgrade(w, r, nil)
 	if err != nil {
-		zaplog.ZapLog.Errorf("handler upgrade error:", err)
+		logx.Errorf("handler upgrade error:", err)
 		return
 	}
 	// 获取ctx
