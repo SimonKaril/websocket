@@ -43,10 +43,11 @@ func VerifyLoginToken(ctx context.Context, tokenString string) (int64, error) {
 	//var req users.VerifyLoginTokenRequest
 	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
-		logx.Errorf("VerifyToken user rpc err (%+v)", err)
+		logx.WithContext(ctx).Errorf("VerifyToken user rpc err (%+v)", err)
 		return 0, err
 	}
 	if rest.BaseResp.Code != svcErr.Success {
+		logx.WithContext(ctx).Infof("VerifyToken user rpc resp(%+v) token(%s)", rest, token)
 		return 0, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
 	}
 	return rest.Info.UserId, nil
