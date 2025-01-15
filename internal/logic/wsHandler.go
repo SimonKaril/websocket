@@ -149,10 +149,11 @@ func (p *WebSocketHandler) GetClaimInfo(tokenString string) (*users.JwtCustomInf
 	//var req users.VerifyLoginTokenRequest
 	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(context.Background(), &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
-		logx.Errorf("VerifyToken user rpc err (%+v)", err)
+		logx.Errorf("VerifyToken user rpc err (%+v) token(%s)", err, token)
 		return nil, err
 	}
 	if rest.BaseResp.Code != svcErr.Success {
+		logx.Infof("VerifyToken user rpc resp(%+v) token(%s)", rest, token)
 		return nil, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
 	}
 	return rest.Info, nil
