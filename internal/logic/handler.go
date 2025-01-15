@@ -89,7 +89,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 				}
 				jwtInfo, err := wh.GetClaimInfo(tokenString)
 				if err != nil {
-					logx.Errorf("received:ParserToken is error  %d\n", userId)
+					logx.Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
 					_ = wsConn.Close()
 					return
 				}
