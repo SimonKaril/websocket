@@ -7,6 +7,7 @@ import (
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
+	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -61,25 +62,27 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 			logx.Errorf("Connection closed due to context cancellation")
 			return
 		default:
+			traceCtx := trace.RecreateTraceContext(context.Background(), trace.Params{})
 			// 处理WebSocket消息
 			mt, message, err := wsConn.ReadMessage()
 			if err != nil {
-				logx.Errorf("Error reading message(%+v)", err)
+				logx.WithContext(traceCtx).Errorf("Error reading message(%+v)", err)
 				return
 			}
 			webMessage := app.WsMsg{}
 			err = json.Unmarshal(message, &webMessage)
 			if err != nil {
-				logx.Errorf("Error reading message(%+v)", err)
+				logx.WithContext(traceCtx).Errorf("Error reading message(%+v)", err)
 				return
 			}
-			logx.Debugf("Received message: %+v\n", webMessage)
+			logx.WithContext(traceCtx).Debugf("Received message: %+v\n", webMessage)
 			userId := int64(0)
 			tmp := ctx.Value("userId")
 			if tmp != nil {
 				userId = tmp.(int64)
 			}
 			linkAddr := fmt.Sprintf("%s-%s", wsConn.RemoteAddr().String(), wsConn.LocalAddr().String())
+
 			// 第一次合法性验证
 			if userId == 0 {
 				tokenString := r.Header.Get("Authorization")
@@ -87,9 +90,9 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 				if tokenString == "" {
 					tokenString = r.URL.Query().Get("Authorization")
 				}
-				jwtInfo, err := wh.GetClaimInfo(tokenString)
+				jwtInfo, err := wh.GetClaimInfo(traceCtx, tokenString)
 				if err != nil {
-					logx.Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
+					logx.WithContext(ctx).Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
 					_ = wsConn.Close()
 					return
 				}
@@ -99,7 +102,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 
 				if userType <= int32(users.UserType_UserTypeMember) {
 					// 如果是会员或者游客,则需要剔除之前的连接
-					connInfo, _ := wh.GetRedisConn(userId)
+					connInfo, _ := wh.GetRedisConn(traceCtx, userId)
 					if connInfo != nil {
 						conn, _ := connMg.GetConn(userId)
 						if conn != nil {
@@ -115,14 +118,14 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 							connMg.DeleteConn(userId)
 						} else {
 							// 之前连接在其他服务,通知其他服务
-							_ = wh.TellKafkaOffline(connInfo.Data.(string), userId, platFormInt)
+							_ = wh.TellKafkaOffline(traceCtx, connInfo.Data.(string), userId, platFormInt)
 						}
 					}
 					// 将WebSocket连接添加到连接映射中
 					connMg.AddConn(userId, wsConn)
 					// 将接收到的数据存入redis
-					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						logx.Errorf("Set userId to redis is error  %+v\n", userId)
+					if err = wh.SetRedisConn(traceCtx, linkAddr, message, userId, platFormInt); err != nil {
+						logx.WithContext(traceCtx).Errorf("Set userId to redis is error  %+v", userId)
 						return
 					}
 				} else {
@@ -142,8 +145,8 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 						}
 					}
 					// 写状态到redis
-					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						logx.Errorf("Set userId to redis is error  %+v", userId)
+					if err = wh.SetRedisConn(traceCtx, linkAddr, message, userId, platFormInt); err != nil {
+						logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", userId)
 					}
 				}
 			}
@@ -165,12 +168,12 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 						// 关闭并删除链路
 						_ = wsConn.Close()
 						connMg.DeleteConn(userId)
-						_ = wh.DeleteRedisConn(userId)
+						_ = wh.DeleteRedisConn(traceCtx, userId)
 						break
 					}
 					// 将接收到的数据存入redis,其他位置登录时剔出链接
-					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						logx.Errorf("Heartbeat Set userId to redis is error  %+v\n", userId)
+					if err = wh.SetRedisConn(traceCtx, linkAddr, message, userId, platFormInt); err != nil {
+						logx.WithContext(traceCtx).Errorf("Heartbeat Set userId to redis is error  %+v\n", userId)
 						return
 					}
 					wh.Mg.ConnExtendLife(userId)
@@ -185,8 +188,8 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					}
 					wh.adminMng.ConnExtendLife(userId, connId)
 					// 为redis里面的状态更新时间
-					if err = wh.SetRedisConn(linkAddr, message, userId, platFormInt); err != nil {
-						logx.Errorf("Heartbeat Set userId to redis is error %d", userId)
+					if err = wh.SetRedisConn(traceCtx, linkAddr, message, userId, platFormInt); err != nil {
+						logx.WithContext(traceCtx).Errorf("Heartbeat Set userId to redis is error %d", userId)
 					}
 				}
 			} else { // todo 其他消息处理

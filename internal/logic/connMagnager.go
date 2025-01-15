@@ -1,6 +1,7 @@
 package logic
 
 import (
+	"context"
 	"fmt"
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/gorilla/websocket"
@@ -77,7 +78,7 @@ func (p *AdminConnManager) AddConn(userId, connId int64, jwtToken string, userTy
 	return kickConns
 }
 
-func (p *AdminConnManager) SendAllConn(data []byte) {
+func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 	p.rwMg.Lock()
 	defer p.rwMg.Unlock()
 	for userId, links := range p.mapUser {
@@ -85,7 +86,7 @@ func (p *AdminConnManager) SendAllConn(data []byte) {
 		for connId, conn := range links.conns {
 			err := conn.conn.WriteMessage(websocket.TextMessage, data)
 			if err != nil {
-				logx.Errorf("WriteMessage failed   %+v", err)
+				logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
 				//删除链接map
 				delMap[connId] = conn
 			}
@@ -101,13 +102,13 @@ func (p *AdminConnManager) SendAllConn(data []byte) {
 }
 
 // 发送消息
-func (p *AdminConnManager) SendMessage(data []byte, userId int64) {
+func (p *AdminConnManager) SendMessage(ctx context.Context, data []byte, userId int64) {
 	p.rwMg.Lock()
 	defer p.rwMg.Unlock()
 	if links, ok := p.mapUser[userId]; ok {
 		for connId, conn := range links.conns {
 			if err := conn.conn.WriteMessage(websocket.TextMessage, data); err != nil {
-				logx.Errorf("WriteMessage failed   %+v", err)
+				logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
 				//删除链接map
 				_ = conn.conn.Close()
 				delete(links.conns, connId)
@@ -220,13 +221,13 @@ func (p *ConnMg) GetConn(userId int64) (*websocket.Conn, error) {
 	return conn.conn, nil
 }
 
-func (p *ConnMg) SendAllConn(data []byte) {
+func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 	p.rw.RLock()
 	delMap := make(map[int64]*websocket.Conn)
 	for userId, conn := range p.m {
 		err := conn.conn.WriteMessage(websocket.TextMessage, data)
 		if err != nil {
-			logx.Errorf("WriteMessage failed   %+v", err)
+			logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
 			//删除链接map
 			delMap[userId] = conn.conn
 		}
@@ -237,11 +238,11 @@ func (p *ConnMg) SendAllConn(data []byte) {
 		p.DeleteConn(userId)
 	}
 }
-func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
+func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) bool {
 	conn, err := p.GetConn(userId)
 	if err != nil {
 		// 处理连接不存在的情况
-		logx.Errorf("WriteMessage failed   %+v", err)
+		logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
 		return false
 	}
 	if conn == nil {
@@ -249,7 +250,7 @@ func (p *ConnMg) SendMessage(data []byte, userId int64) bool {
 	}
 	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
-		logx.Errorf("WriteMessage failed   %+v", err)
+		logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
 		//删除链接map
 		_ = conn.Close()
 		p.DeleteConn(userId)
@@ -262,9 +263,9 @@ func (p *ConnMg) DeleteConn(userId int64) *ConnMg {
 	delete(p.m, userId)
 	return p
 }
-func (p *ConnMg) DeleteRedisConn(userId int64) error {
+func (p *ConnMg) DeleteRedisConn(ctx context.Context, userId int64) error {
 	if _, err := p.redisCli.Del(fmt.Sprintf(base.UserWebSocket, userId)); err != nil {
-		logx.Errorf("delete userId to redis is error  %v", userId) //
+		logx.WithContext(ctx).Errorf("delete userId to redis is error  %v", userId) //
 		return err
 	}
 	return nil

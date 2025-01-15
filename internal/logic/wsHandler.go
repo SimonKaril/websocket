@@ -70,15 +70,15 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 	}
 	// wsMsg.To  表示接收者是所有用户，发送给所有用户
 	if len(wsMsg.To) == 0 {
-		sendToWebBytes, err := p.ProcessDataToSend(event.Message().Body)
+		sendToWebBytes, err := p.ProcessDataToSend(context.Background(), event.Message().Body)
 		if err != nil {
 			logx.Errorf("ProcessDataToSend err(%+v) ", err)
 			return err
 		}
 		// C端用户
-		p.Mg.SendAllConn(sendToWebBytes)
+		p.Mg.SendAllConn(context.Background(), sendToWebBytes)
 		// B端用户
-		p.adminMng.SendAllConn(sendToWebBytes)
+		p.adminMng.SendAllConn(context.Background(), sendToWebBytes)
 		return err
 	}
 	// wsMsg.To 不为nil ，处理用户列表id
@@ -92,17 +92,17 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 			sendData, _ := json.Marshal(sendMsg)
 			if wsMsg.Data == nil {
 				// C端用户
-				if p.Mg.SendMessage(sendData, receiveId) {
+				if p.Mg.SendMessage(context.Background(), sendData, receiveId) {
 					// 清除redis信息.删除mysql 在线状态
-					if err := p.DeleteRedisConn(receiveId); err != nil {
+					if err := p.DeleteRedisConn(context.Background(), receiveId); err != nil {
 						logx.Errorf("Del userId : %d of redis and mysql is err %s \n", wsMsg.To, err)
 						return err
 					}
 				}
 				// B端用户
-				p.adminMng.SendMessage(sendData, receiveId)
+				p.adminMng.SendMessage(context.Background(), sendData, receiveId)
 				p.adminMng.DeleteLink(receiveId)
-				_ = p.DeleteRedisConn(receiveId)
+				_ = p.DeleteRedisConn(context.Background(), receiveId)
 			} else {
 				// C端用户
 				conn, _ := p.Mg.GetConn(receiveId)
@@ -118,26 +118,26 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 					}
 				}
 				// B端用户
-				p.adminMng.SendMessage(sendData, receiveId)
+				p.adminMng.SendMessage(context.Background(), sendData, receiveId)
 				p.adminMng.DeleteLink(receiveId)
 			}
 		} else {
 			// 其他消息
-			sendData, err := p.ProcessDataToSend(event.Message().Body)
+			sendData, err := p.ProcessDataToSend(context.Background(), event.Message().Body)
 			if err != nil {
 				logx.Errorf("ProcessDataToSend err(%+v)", err)
 				return err
 			}
 			// C端用户
-			p.Mg.SendMessage(sendData, receiveId)
+			p.Mg.SendMessage(context.Background(), sendData, receiveId)
 			// B端用户
-			p.adminMng.SendMessage(sendData, receiveId)
+			p.adminMng.SendMessage(context.Background(), sendData, receiveId)
 		}
 	}
 	return nil
 }
 
-func (p *WebSocketHandler) GetClaimInfo(tokenString string) (*users.JwtCustomInfo, error) {
+func (p *WebSocketHandler) GetClaimInfo(ctx context.Context, tokenString string) (*users.JwtCustomInfo, error) {
 	if len(tokenString) < len(base.PreToken) {
 		return nil, errors.New("Authorization Token is err")
 	}
@@ -147,23 +147,23 @@ func (p *WebSocketHandler) GetClaimInfo(tokenString string) (*users.JwtCustomInf
 	}
 
 	//var req users.VerifyLoginTokenRequest
-	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(context.Background(), &users.VerifyLoginTokenRequest{LoginToken: token})
+	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
-		logx.Errorf("VerifyToken user rpc err (%+v) token(%s)", err, token)
+		logx.WithContext(ctx).Errorf("VerifyToken user rpc err (%+v) token(%s)", err, token)
 		return nil, err
 	}
 	if rest.BaseResp.Code != svcErr.Success {
-		logx.Infof("VerifyToken user rpc resp(%+v) token(%s)", rest, token)
+		logx.WithContext(ctx).Infof("VerifyToken user rpc resp(%+v) token(%s)", rest, token)
 		return nil, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
 	}
 	return rest.Info, nil
 }
 
-func (p *WebSocketHandler) SetRedisConn(linkAddr string, message []byte, userId, platForm int64) error {
+func (p *WebSocketHandler) SetRedisConn(ctx context.Context, linkAddr string, message []byte, userId, platForm int64) error {
 	webMessage := app.WsMsg{}
 	err := json.Unmarshal(message, &webMessage)
 	if err != nil {
-		logx.Errorf("Error reading message(%+v)", err)
+		logx.WithContext(ctx).Errorf("Error reading message(%+v)", err)
 		return err
 	}
 	messageIdStr := webMessage.MsgId
@@ -181,22 +181,22 @@ func (p *WebSocketHandler) SetRedisConn(linkAddr string, message []byte, userId,
 	bytes, _ := json.Marshal(connInfo)
 	setValue := string(bytes)
 	if err := p.redisCli.Setex(fmt.Sprintf(base.UserWebSocket, userId), setValue, base.WsConnectExpireTime); err != nil {
-		logx.Errorf("Set userId to redis is error  %+v\n", userId) //
+		logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v\n", userId) //
 		return err
 	}
 	return nil
 }
 
-func (p *WebSocketHandler) GetRedisConn(userId int64) (*mqMsg.WsMessage, error) {
+func (p *WebSocketHandler) GetRedisConn(ctx context.Context, userId int64) (*mqMsg.WsMessage, error) {
 	data, err := p.redisCli.Get(fmt.Sprintf(base.UserWebSocket, userId))
 	if err != nil && !errors.Is(err, redis.Nil) {
-		logx.Errorf("Set userId to redis is error  %+v", userId)
+		logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", userId)
 		return nil, err
 	}
 	if len(data) > 0 {
 		var connInfo mqMsg.WsMessage
 		if err = json.Unmarshal([]byte(data), &connInfo); err != nil {
-			logx.Errorf("json parse err(%+v)  %v", err, userId)
+			logx.WithContext(ctx).Errorf("json parse err(%+v)  %v", err, userId)
 			return nil, err
 		}
 		return &connInfo, nil
@@ -204,27 +204,27 @@ func (p *WebSocketHandler) GetRedisConn(userId int64) (*mqMsg.WsMessage, error) 
 	return nil, nil
 }
 
-func (p *WebSocketHandler) DeleteRedisConn(userId int64) error {
+func (p *WebSocketHandler) DeleteRedisConn(ctx context.Context, userId int64) error {
 	if _, err := p.redisCli.Del(fmt.Sprintf(base.UserWebSocket, userId)); err != nil {
-		logx.Errorf("delete userId to redis is error  %+v\n", userId) //
+		logx.WithContext(ctx).Errorf("delete userId to redis is error  %+v\n", userId) //
 		return err
 	}
 	return nil
 }
 
-func (p *WebSocketHandler) TellKafkaOffline(linkAddr string, userId, platForm int64) error {
+func (p *WebSocketHandler) TellKafkaOffline(ctx context.Context, linkAddr string, userId, platForm int64) error {
 	sendTime := time.Now().Unix()
 	err := p.publishDataToMq(userId, sendTime, platForm, app.WsCmdKickOut, linkAddr)
 	if err != nil {
-		logx.Errorf("TellKafkaOffline Websocket Send Kafka err  %+v\n", err)
+		logx.WithContext(ctx).Errorf("TellKafkaOffline Websocket Send Kafka err  %+v\n", err)
 		return err
 	}
 	return nil
 }
-func (p *WebSocketHandler) ProcessDataToSend(data []byte) ([]byte, error) {
+func (p *WebSocketHandler) ProcessDataToSend(ctx context.Context, data []byte) ([]byte, error) {
 	var dataInfo mqMsg.WsMessage
 	if err := json.Unmarshal(data, &dataInfo); err != nil {
-		logx.Errorf("json parse err(%+v) ", err)
+		logx.WithContext(ctx).Errorf("json parse err(%+v) ", err)
 		return nil, err
 	}
 	messageIdStr := dataInfo.MessageId
@@ -239,7 +239,7 @@ func (p *WebSocketHandler) ProcessDataToSend(data []byte) ([]byte, error) {
 	}
 	webBytes, err := json.Marshal(sendToWeb)
 	if err != nil {
-		logx.Errorf("json marshal err(%+v)", err)
+		logx.WithContext(ctx).Errorf("json marshal err(%+v)", err)
 		return nil, err
 	}
 	return webBytes, nil
