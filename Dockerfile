@@ -20,8 +20,8 @@ RUN go build -ldflags="-s -w" -o /app/websocket ./main.go
 FROM public.ecr.aws/c7u5t5f2/alpine:latest
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /usr/share/zoneinfo/Asia/Shanghai /usr/share/zoneinfo/Asia/Shanghai
-ENV TZ Asia/Shanghai
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+ENV TZ=UTC
 
 WORKDIR /app
 COPY --from=builder /app/websocket /app/websocket
