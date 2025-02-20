@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
@@ -12,9 +16,6 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/zrpc"
-	"net/http"
-	"strconv"
-	"time"
 )
 
 var UserClient zrpc.Client
@@ -45,7 +46,14 @@ func getTerminalCode(terminalType string) (int64, error) {
 	return code, nil
 }
 func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocketHandler, r *http.Request) {
-	defer wsConn.Close()
+	defer func() {
+		wsConn.Close()
+		tmp := ctx.Value("userId")
+		if tmp != nil {
+			userId := tmp.(int64)
+			wh.sendOfflineTimeToMq(userId)
+		}
+	}()
 	connMg := wh.Mg
 	platForm := r.URL.Query().Get("Platform")
 	platFormInt, err := getTerminalCode(platForm)
