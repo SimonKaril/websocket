@@ -51,7 +51,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 		tmp := ctx.Value("userId")
 		if tmp != nil {
 			userId := tmp.(int64)
-			wh.sendOfflineTimeToMq(userId)
+			wh.Mg.sendOfflineTimeToMq(userId)
 		}
 	}()
 	connMg := wh.Mg

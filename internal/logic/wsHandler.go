@@ -24,48 +24,16 @@ import (
 type WebSocketHandler struct {
 	// 这里可以添加任何您需要的字段，比如数据库连接、配置等
 	redisCli *redis.Redis
-	kafka    broker.Broker
 	Mg       *ConnMg
 	adminMng *AdminConnManager
 }
 
-func NewWebSocketHandler(rdCli *redis.Redis, bk broker.Broker, mg *ConnMg, adminMng *AdminConnManager) *WebSocketHandler {
+func NewWebSocketHandler(rdCli *redis.Redis, mg *ConnMg, adminMng *AdminConnManager) *WebSocketHandler {
 	return &WebSocketHandler{
 		redisCli: rdCli,
-		kafka:    bk,
 		Mg:       mg,
 		adminMng: adminMng,
 	}
-}
-
-func (p *WebSocketHandler) publishDataToMq(to, SendTime, platForm int64, Cmd, Data string) error {
-
-	messageIdStr := strconv.FormatInt(idMaker.GenerateId(), 10)
-	msg := &mqMsg.WsMessage{
-		To:        []int64{to}, //userid
-		Cmd:       Cmd,         // 命令  下线为 offline
-		Data:      Data,        // offline 消息为四元组  其他 透传
-		PlatForm:  platForm,
-		MessageId: messageIdStr,
-		SendTime:  SendTime, // 发送时间
-	}
-
-	bytes, _ := json.Marshal(msg)
-	err := p.kafka.Publish(mqMsg.TopicWsSend, &broker.Message{
-		Body: bytes,
-	})
-	return err
-}
-
-func (p *WebSocketHandler) sendOfflineTimeToMq(userId int64) error {
-	msg := &mqMsg.OfflineTime{
-		UserId:      userId,
-		OfflineTime: time.Now().UnixMilli(),
-	}
-	bytes, _ := json.Marshal(msg)
-	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
-		Body: bytes,
-	})
 }
 
 func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
@@ -226,7 +194,7 @@ func (p *WebSocketHandler) DeleteRedisConn(ctx context.Context, userId int64) er
 
 func (p *WebSocketHandler) TellKafkaOffline(ctx context.Context, linkAddr string, userId, platForm int64) error {
 	sendTime := time.Now().Unix()
-	err := p.publishDataToMq(userId, sendTime, platForm, app.WsCmdKickOut, linkAddr)
+	err := p.Mg.publishDataToMq(userId, sendTime, platForm, app.WsCmdKickOut, linkAddr)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("TellKafkaOffline Websocket Send Kafka err  %+v\n", err)
 		return err
