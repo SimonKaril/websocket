@@ -2,13 +2,19 @@ package logic
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strconv"
+	"sync"
+	"time"
+
+	"git.168tzi.com/cash/common/idMaker"
+	"git.168tzi.com/cash/common/mq/mqMsg"
+	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
-	"sync"
-	"time"
 )
 
 type Connection struct {
@@ -183,14 +189,16 @@ type ConnMg struct {
 	ticker   *time.Ticker
 	interval time.Duration
 	redisCli *redis.Redis
+	kafka    broker.Broker
 }
 
-func NewConnMg(redisCli *redis.Redis) *ConnMg {
+func NewConnMg(redisCli *redis.Redis, bk broker.Broker) *ConnMg {
 	conn := &ConnMg{
 		rw:       sync.RWMutex{},
 		m:        make(map[int64]*Connection),
 		redisCli: redisCli,
 		interval: base.WsConnectExpireTime * time.Second,
+		kafka:    bk,
 	}
 	conn.startTimer()
 	return conn
@@ -287,6 +295,7 @@ func (p *ConnMg) PeriodicCheck() {
 			if connInfo != nil {
 				_ = connInfo.conn.Close()
 				delete(p.m, userId)
+				p.sendOfflineTimeToMq(userId)
 			}
 		}
 		p.rw.Unlock()
@@ -301,4 +310,34 @@ func (p *ConnMg) ConnExtendLife(userId int64) {
 	if ok {
 		conn.lastTime = time.Now().Unix() // 更新最后活动时间
 	}
+}
+
+func (p *ConnMg) publishDataToMq(to, SendTime, platForm int64, Cmd, Data string) error {
+
+	messageIdStr := strconv.FormatInt(idMaker.GenerateId(), 10)
+	msg := &mqMsg.WsMessage{
+		To:        []int64{to}, //userid
+		Cmd:       Cmd,         // 命令  下线为 offline
+		Data:      Data,        // offline 消息为四元组  其他 透传
+		PlatForm:  platForm,
+		MessageId: messageIdStr,
+		SendTime:  SendTime, // 发送时间
+	}
+
+	bytes, _ := json.Marshal(msg)
+	err := p.kafka.Publish(mqMsg.TopicWsSend, &broker.Message{
+		Body: bytes,
+	})
+	return err
+}
+
+func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {
+	msg := &mqMsg.OfflineTime{
+		UserId:      userId,
+		OfflineTime: time.Now().UnixMilli(),
+	}
+	bytes, _ := json.Marshal(msg)
+	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
+		Body: bytes,
+	})
 }
