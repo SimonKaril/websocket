@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"flag"
+	"net/http"
+
 	"git.168tzi.com/cash/common/mq/kafka"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
@@ -13,7 +15,6 @@ import (
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
-	"net/http"
 )
 
 var configFile = flag.String("f", "etc/ws.yaml", "the config file")
@@ -44,10 +45,10 @@ func main() {
 		panic(0)
 	}
 	logx.Info("init kafka broker success")
-	newConn := logic.NewConnMg(redisCli)
+	newConn := logic.NewConnMg(redisCli, bk)
 	// B端连接管理
 	adminConnManager := logic.NewAdminConnManager()
-	wsHandler := logic.NewWebSocketHandler(redisCli, bk, newConn, adminConnManager)
+	wsHandler := logic.NewWebSocketHandler(redisCli, newConn, adminConnManager)
 	if _, err := bk.Subscribe(mqMsg.TopicWsSend, wsHandler.KafkaHandler, func(opt *broker.SubscribeOptions) {
 		opt.AutoAck = false
 	}); err != nil {
