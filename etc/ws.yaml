@@ -24,3 +24,8 @@ Log:
   Level: info
   Encoding: json
   KeepDays: 7
+
+Prometheus:
+  Host: 0.0.0.0
+  Port: 9090
+  Path: /metrics
