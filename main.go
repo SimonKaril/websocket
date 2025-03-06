@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"github.com/zeromicro/go-zero/core/prometheus"
 	"net/http"
 
 	"git.168tzi.com/cash/common/mq/kafka"
@@ -27,6 +28,9 @@ func main() {
 	initLog(&c.Log)
 	// 初始化逻辑
 	logic.InitUserClient(&c)
+
+	// 初始化prometheus
+	prometheus.StartAgent(c.Prometheus)
 
 	// 初始化redis
 	redisCli, err := redis.NewRedis(redis.RedisConf{
