@@ -47,15 +47,17 @@ func getTerminalCode(terminalType string) (int64, error) {
 	return code, nil
 }
 func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocketHandler, r *http.Request) {
+	connMg := wh.Mg
 	defer func() {
 		wsConn.Close()
 		tmp := ctx.Value("userId")
 		if tmp != nil {
 			userId := tmp.(int64)
+			connMg.DeleteConn(userId)
+			_ = wh.DeleteRedisConn(ctx, userId)
 			wh.Mg.sendOfflineTimeToMq(userId)
 		}
 	}()
-	connMg := wh.Mg
 	platForm := r.URL.Query().Get("Platform")
 	platFormInt, err := getTerminalCode(platForm)
 	connId := idMaker.GenerateId()
