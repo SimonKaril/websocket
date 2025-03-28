@@ -11,6 +11,7 @@ import (
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
+	"git.168tzi.com/cash/common/svcErr"
 	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"github.com/gorilla/websocket"
@@ -124,6 +125,15 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 							_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
 							_ = conn.Close()
 							connMg.DeleteConn(userId)
+							resp, err := users.NewUsersClient(UserClient.Conn()).Logout(ctx, &users.LogoutRequest{UserId: userId, CompanyId: jwtInfo.CompanyId, LogoutType: int32(users.LogoutType_PassiveLogOut)})
+							if err != nil {
+								logx.WithContext(ctx).Errorf("Logout err(%+v) userId(%s)", err, userId)
+								return
+							}
+							if resp.Code != svcErr.Success {
+								logx.WithContext(ctx).Errorf("Logout err(%+v) userId(%s)", resp.Message, userId)
+								return
+							}
 						} else {
 							// 之前连接在其他服务,通知其他服务
 							_ = wh.TellKafkaOffline(traceCtx, connInfo.Data.(string), userId, platFormInt)
