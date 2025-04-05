@@ -1,6 +1,12 @@
 package logic
 
-import "net/http"
+import (
+	"fmt"
+	"net/http"
+
+	"git.168tzi.com/cash/common/protocol/users"
+	"git.168tzi.com/cash/websocket/base"
+)
 
 // GetRealUserIP Get the IP address of the server's connected user.
 func GetRealUserIP(httpServer *http.Request) string {
@@ -13,4 +19,20 @@ func GetRealUserIP(httpServer *http.Request) string {
 		userIP = httpServer.RemoteAddr
 	}
 	return userIP
+}
+
+func GetAllPlatforms() []users.Platform {
+	return []users.Platform{
+		users.Platform_Web,
+		users.Platform_H5,
+		users.Platform_Android,
+		users.Platform_IOS,
+		users.Platform_PfAdmin,
+		users.Platform_PfSystem,
+		users.Platform_TG,
+	}
+}
+
+func getUserWebSocketOnlineKey(userId int64, platform int32) string {
+	return fmt.Sprintf(base.UserWebSocketOnlineFormat, userId, platform)
 }

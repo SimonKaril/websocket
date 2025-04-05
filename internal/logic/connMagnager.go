@@ -271,9 +271,25 @@ func (p *ConnMg) DeleteConn(userId int64) *ConnMg {
 	delete(p.m, userId)
 	return p
 }
-func (p *ConnMg) DeleteRedisConn(ctx context.Context, userId int64) error {
-	if _, err := p.redisCli.Del(fmt.Sprintf(base.UserWebSocket, userId)); err != nil {
-		logx.WithContext(ctx).Errorf("delete userId to redis is error  %v", userId) //
+func (p *ConnMg) DeleteRedisConn(ctx context.Context, userId int64, platforms ...int32) error {
+	platformKeys := make([]interface{}, 0, len(platforms))
+	if len(platforms) == 0 {
+		allPlatform := GetAllPlatforms()
+		for _, platform := range allPlatform {
+			platformKeys = append(platformKeys, getUserWebSocketOnlineKey(userId, int32(platform)))
+		}
+	}
+	for _, platform := range platforms {
+		platformKeys = append(platformKeys, getUserWebSocketOnlineKey(userId, platform))
+	}
+	err := p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
+		pipeliner.Del(ctx, fmt.Sprintf(base.UserWebSocket, userId))
+		pipeliner.ZRem(ctx, base.UserWebSocketOnline, platformKeys...)
+		_, err := pipeliner.Exec(ctx)
+		return err
+	})
+	if err != nil {
+		logx.WithContext(ctx).Errorf("delete userId to redis is error, err: %v, userId:%v, platformKeys: %v", err, userId, platformKeys)
 		return err
 	}
 	return nil

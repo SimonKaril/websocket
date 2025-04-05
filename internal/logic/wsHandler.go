@@ -160,7 +160,25 @@ func (p *WebSocketHandler) SetRedisConn(ctx context.Context, linkAddr string, me
 	}
 	bytes, _ := json.Marshal(connInfo)
 	setValue := string(bytes)
-	if err := p.redisCli.Setex(fmt.Sprintf(base.UserWebSocket, userId), setValue, base.WsConnectExpireTime); err != nil {
+
+	score := time.Now().Add(time.Second * base.WsConnectExpireTime).UnixMilli()
+	paltformKey := getUserWebSocketOnlineKey(userId, int32(platForm))
+
+	err = p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
+		pipeliner.SetEx(ctx, fmt.Sprintf(base.UserWebSocket, userId), setValue, base.WsConnectExpireTime*time.Second)
+		pipeliner.ZAdd(ctx, base.UserWebSocketOnline, redis.Z{
+			Score:  float64(score),
+			Member: paltformKey,
+		})
+		_, err = pipeliner.Exec(ctx)
+		if err != nil {
+			logx.WithContext(ctx).Errorf("SetRedisConn set user info to redis err, err: %+v, "+
+				"paltformKey: %v, userId: %v", err, paltformKey, userId)
+		}
+		return err
+	})
+
+	if err != nil {
 		logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v\n", userId) //
 		return err
 	}
@@ -185,7 +203,19 @@ func (p *WebSocketHandler) GetRedisConn(ctx context.Context, userId int64) (*mqM
 }
 
 func (p *WebSocketHandler) DeleteRedisConn(ctx context.Context, userId int64) error {
-	if _, err := p.redisCli.Del(fmt.Sprintf(base.UserWebSocket, userId)); err != nil {
+	allPlatform := GetAllPlatforms()
+	platformKeys := make([]interface{}, 0, len(allPlatform))
+	for _, platform := range allPlatform {
+		platformKeys = append(platformKeys, getUserWebSocketOnlineKey(userId, int32(platform)))
+	}
+
+	err := p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
+		pipeliner.Del(ctx, fmt.Sprintf(base.UserWebSocket, userId))
+		pipeliner.ZRem(ctx, base.UserWebSocketOnline, platformKeys...)
+		_, err := pipeliner.Exec(ctx)
+		return err
+	})
+	if err != nil {
 		logx.WithContext(ctx).Errorf("delete userId to redis is error  %+v\n", userId) //
 		return err
 	}
