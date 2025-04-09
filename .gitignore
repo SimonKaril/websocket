@@ -1,0 +1,6 @@
+.DS_Store
+.idea
+*.log
+.vscode
+vendor
+etc/ws-local.yaml
