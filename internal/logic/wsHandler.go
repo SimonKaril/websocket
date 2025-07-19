@@ -94,6 +94,7 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 							logx.Errorf("WriteMessage failed   %+v", err)
 						}
 						_ = conn.Close()
+						logx.Infof("WebSocketHandler KafkaHandler DeleteConn%v receiveId(%v), linkAddr(%v)", receiveId, receiveId, linkAddr)
 						p.Mg.DeleteConn(receiveId)
 					}
 				}

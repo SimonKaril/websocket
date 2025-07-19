@@ -235,16 +235,19 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 	for userId, conn := range p.m {
 		err := conn.conn.WriteMessage(websocket.TextMessage, data)
 		if err != nil {
-			logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
+			logx.WithContext(ctx).Errorf("SendAllConn WriteMessage DeleteConn%v failed  err: %+v", userId, err)
 			//删除链接map
 			delMap[userId] = conn.conn
 		}
 	}
 	p.rw.RUnlock()
+	userIdList := make([]int64, 0, len(delMap))
 	for userId, conn := range delMap {
+		userIdList = append(userIdList, userId)
 		_ = conn.Close()
 		p.DeleteConn(userId)
 	}
+	logx.WithContext(ctx).Infof("SendAllConn DeleteConn userIdList(%v)", userIdList)
 }
 func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) bool {
 	conn, err := p.GetConn(userId)
@@ -258,7 +261,7 @@ func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) boo
 	}
 	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
+		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed DeleteConn%v, err: %+v", userId, err)
 		//删除链接map
 		_ = conn.Close()
 		p.DeleteConn(userId)

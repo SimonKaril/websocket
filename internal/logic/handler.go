@@ -53,6 +53,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 		tmp := ctx.Value("userId")
 		if tmp != nil {
 			userId := tmp.(int64)
+			logx.WithContext(ctx).Errorf("DeleteConn%v manage user connection tmp(%+v), userId(%v)", userId, tmp, userId)
 			connMg.DeleteConn(userId)
 			_ = wh.DeleteRedisConn(ctx, userId)
 			wh.Mg.sendOfflineTimeToMq(userId)
@@ -126,10 +127,11 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 							sendToWebBytes, _ := json.Marshal(sendToWeb)
 							_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
 							_ = conn.Close()
+							logx.WithContext(traceCtx).Infof("Authorization Check DeleteConn%v userId(%v), userType(%v)", userId, userId, userType)
 							connMg.DeleteConn(userId)
 							resp, err := users.NewUsersClient(UserClient.Conn()).Logout(ctx, &users.LogoutRequest{UserId: userId, CompanyId: jwtInfo.CompanyId, LogoutType: int32(users.LogoutType_PassiveLogOut)})
 							if err != nil {
-								logx.WithContext(ctx).Errorf("Logout err(%+v) userId(%s)", err, userId)
+								logx.WithContext(traceCtx).Errorf("Logout err(%+v) userId(%s)", err, userId)
 								return
 							}
 							if resp.Code != svcErr.Success {
@@ -166,7 +168,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					}
 					// 写状态到redis
 					if err = wh.SetRedisConn(traceCtx, linkAddr, message, userId, platFormInt); err != nil {
-						logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", userId)
+						logx.WithContext(traceCtx).Errorf("Set userId to redis is error  %+v", userId)
 					}
 				}
 			}
@@ -186,6 +188,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					err = wsConn.WriteMessage(mt, sendToWebBytes)
 					if err != nil {
 						// 关闭并删除链路
+						logx.WithContext(traceCtx).Infof("HeartBeat DeleteConn%v Member err(%v) mt(%v) userId(%v) sendToWeb(%+v)", userId, err, mt, userId, sendToWeb)
 						_ = wsConn.Close()
 						connMg.DeleteConn(userId)
 						_ = wh.DeleteRedisConn(traceCtx, userId)
@@ -201,6 +204,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					// B端用户
 					err = wsConn.WriteMessage(mt, sendToWebBytes)
 					if err != nil {
+						logx.WithContext(traceCtx).Infof("HeartBeat DeleteConn%v err(%v) mt(%v) userId(%v) sendToWeb(%+v)", userId, err, mt, userId, sendToWeb)
 						if !wh.adminMng.DeleteConn(userId, connId) {
 							_ = wsConn.Close()
 						}
