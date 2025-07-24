@@ -55,7 +55,12 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 			userId := tmp.(int64)
 			logx.WithContext(ctx).Errorf("DeleteConn%v manage user connection tmp(%+v), userId(%v)", userId, tmp, userId)
 			connMg.DeleteConn(userId)
-			_ = wh.DeleteRedisConn(ctx, userId)
+			err := wh.DeleteRedisConn(ctx, userId)
+			if err != nil {
+				logx.WithContext(ctx).Errorf("connect close,  delete conn err(%+v), userId(%v)", err, userId)
+			} else {
+				logx.WithContext(ctx).Infof("connect close,  success to delete conn, userId(%v)", userId)
+			}
 			wh.Mg.sendOfflineTimeToMq(userId)
 		}
 	}()
@@ -71,23 +76,28 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 		select {
 		case <-ctx.Done():
 			// 如果context被取消，则关闭连接
-			logx.Errorf("Connection closed due to context cancellation")
+			logx.Errorf("Connection closed due to context cancellation, connId(%v)", connId)
 			return
 		default:
 			traceCtx := trace.RecreateTraceContext(context.Background(), trace.Params{})
+			userid, err := getUserId(traceCtx, wh, r)
+			if err != nil {
+				logx.WithContext(traceCtx).Errorf("get user id err(%+v)", err)
+				return
+			}
 			// 处理WebSocket消息
 			mt, message, err := wsConn.ReadMessage()
 			if err != nil {
-				logx.WithContext(traceCtx).Errorf("Error reading message(%+v)", err)
+				logx.WithContext(traceCtx).Errorf("Error reading userid(%v) err(%v) localAddr(%v) remoteAddr(%v)", userid, err, wsConn.LocalAddr().String(), wsConn.RemoteAddr().String())
 				return
 			}
 			webMessage := app.WsMsg{}
 			err = json.Unmarshal(message, &webMessage)
 			if err != nil {
-				logx.WithContext(traceCtx).Errorf("Error reading message(%+v)", err)
+				logx.WithContext(traceCtx).Errorf("Error Unmarshal  message(%+v), err(%v),  userid(%v)", message, err, userid)
 				return
 			}
-			logx.WithContext(traceCtx).Debugf("Received message: %+v\n", webMessage)
+			logx.WithContext(traceCtx).Debugf("Received message: %+v, userid(%v)\n", webMessage, userid)
 			userId := int64(0)
 			tmp := ctx.Value("userId")
 			if tmp != nil {
@@ -104,7 +114,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 				}
 				jwtInfo, err := wh.GetClaimInfo(traceCtx, tokenString)
 				if err != nil {
-					logx.WithContext(ctx).Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
+					logx.WithContext(traceCtx).Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
 					_ = wsConn.Close()
 					return
 				}
@@ -125,17 +135,22 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 								Data:    nil,
 							}
 							sendToWebBytes, _ := json.Marshal(sendToWeb)
-							_ = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
+							err = conn.WriteMessage(websocket.TextMessage, sendToWebBytes)
+							if err != nil {
+								logx.WithContext(traceCtx).Errorf("Websocket fail to write message err(%+v), sendToWeb(%+v), userId(%v)", err, sendToWeb, userId)
+							} else {
+								logx.WithContext(traceCtx).Infof("Websocket success to write message err(%+v), sendToWeb(%+v), userId(%v)", err, sendToWeb, userId)
+							}
 							_ = conn.Close()
 							logx.WithContext(traceCtx).Infof("Authorization Check DeleteConn%v userId(%v), userType(%v)", userId, userId, userType)
 							connMg.DeleteConn(userId)
-							resp, err := users.NewUsersClient(UserClient.Conn()).Logout(ctx, &users.LogoutRequest{UserId: userId, CompanyId: jwtInfo.CompanyId, LogoutType: int32(users.LogoutType_PassiveLogOut)})
+							resp, err := users.NewUsersClient(UserClient.Conn()).Logout(ctx, &users.LogoutRequest{UserId: userId, CompanyId: jwtInfo.CompanyId, LogoutType: 4})
 							if err != nil {
-								logx.WithContext(traceCtx).Errorf("Logout err(%+v) userId(%s)", err, userId)
+								logx.WithContext(traceCtx).Errorf("Logout err(%+v) userId(%v)", err, userId)
 								return
 							}
 							if resp.Code != svcErr.Success {
-								logx.WithContext(ctx).Errorf("Logout err(%+v) userId(%s)", resp.Message, userId)
+								logx.WithContext(traceCtx).Errorf("Logout err(%+v) userId(%v)", resp.Message, userId)
 								return
 							}
 						} else {
@@ -191,12 +206,16 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 						logx.WithContext(traceCtx).Infof("HeartBeat DeleteConn%v Member err(%v) mt(%v) userId(%v) sendToWeb(%+v)", userId, err, mt, userId, sendToWeb)
 						_ = wsConn.Close()
 						connMg.DeleteConn(userId)
-						_ = wh.DeleteRedisConn(traceCtx, userId)
+						err = wh.DeleteRedisConn(traceCtx, userId)
+						if err != nil {
+							logx.WithContext(traceCtx).Errorf("Heartbeat delete redis conn error(%+v), sendToWeb(%+v), userId(%v)", err, sendToWeb, userId)
+						}
+						logx.WithContext(traceCtx).Infof("Heartbeat DeleteConn%v userId(%v) sendToWeb(%+v)", userId, userId, sendToWeb)
 						break
 					}
 					// 将接收到的数据存入redis,其他位置登录时剔出链接
 					if err = wh.SetRedisConn(traceCtx, linkAddr, message, userId, platFormInt); err != nil {
-						logx.WithContext(traceCtx).Errorf("Heartbeat Set userId to redis is error  %+v\n", userId)
+						logx.WithContext(traceCtx).Errorf("Heartbeat Set userId to redis is error userId(%v) sendToWeb(%+v)\n", userId, sendToWeb)
 						return
 					}
 					wh.Mg.ConnExtendLife(userId)
@@ -204,7 +223,7 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					// B端用户
 					err = wsConn.WriteMessage(mt, sendToWebBytes)
 					if err != nil {
-						logx.WithContext(traceCtx).Infof("HeartBeat DeleteConn%v err(%v) mt(%v) userId(%v) sendToWeb(%+v)", userId, err, mt, userId, sendToWeb)
+						logx.WithContext(traceCtx).Errorf("HeartBeat DeleteConn%v err(%v) mt(%v) userId(%v) sendToWeb(%+v)", userId, err, mt, userId, sendToWeb)
 						if !wh.adminMng.DeleteConn(userId, connId) {
 							_ = wsConn.Close()
 						}
@@ -217,8 +236,22 @@ func ManageConnection(wsConn *websocket.Conn, ctx context.Context, wh *WebSocket
 					}
 				}
 			} else { // todo 其他消息处理
-
+				logx.WithContext(traceCtx).Infof("Unknown message, webMessage: %v", webMessage)
 			}
 		}
 	}
+}
+
+func getUserId(traceCtx context.Context, wh *WebSocketHandler, r *http.Request) (int64, error) {
+	tokenString := r.Header.Get("Authorization")
+	//支持websocket 通过url参数获取认证头
+	if tokenString == "" {
+		tokenString = r.URL.Query().Get("Authorization")
+	}
+	jwtInfo, err := wh.GetClaimInfo(traceCtx, tokenString)
+	if err != nil {
+		logx.WithContext(traceCtx).Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
+		return 0, err
+	}
+	return jwtInfo.UserId, nil
 }

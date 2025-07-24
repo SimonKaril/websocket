@@ -92,9 +92,11 @@ func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 		for connId, conn := range links.conns {
 			err := conn.conn.WriteMessage(websocket.TextMessage, data)
 			if err != nil {
-				logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
+				logx.WithContext(ctx).Errorf("AdminConnManager WriteMessage failed userId%v, connId (%+v), data(%v) err(%+v)", userId, connId, string(data), err)
 				//删除链接map
 				delMap[connId] = conn
+			} else {
+				logx.WithContext(ctx).Infof("AdminConnManager WriteMessage success userId%v, connId (%+v), data(%v)", userId, connId, string(data))
 			}
 		}
 		for connId, conn := range delMap {
@@ -113,11 +115,14 @@ func (p *AdminConnManager) SendMessage(ctx context.Context, data []byte, userId 
 	defer p.rwMg.Unlock()
 	if links, ok := p.mapUser[userId]; ok {
 		for connId, conn := range links.conns {
-			if err := conn.conn.WriteMessage(websocket.TextMessage, data); err != nil {
-				logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
+			err := conn.conn.WriteMessage(websocket.TextMessage, data)
+			if err != nil {
+				logx.WithContext(ctx).Errorf("WriteMessage failed  userId%v , err: %+v, connId: %v, data: %v", userId, err, connId, string(data))
 				//删除链接map
 				_ = conn.conn.Close()
 				delete(links.conns, connId)
+			} else {
+				logx.WithContext(ctx).Infof("WriteMessage successful  userId%v , connId: %v, data: %v", userId, connId, string(data))
 			}
 		}
 	}
@@ -235,9 +240,11 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 	for userId, conn := range p.m {
 		err := conn.conn.WriteMessage(websocket.TextMessage, data)
 		if err != nil {
-			logx.WithContext(ctx).Errorf("SendAllConn WriteMessage DeleteConn%v failed  err: %+v", userId, err)
+			logx.WithContext(ctx).Errorf("SendAllConn WriteMessage failed DeleteConn%v err: %+v, data: %v", userId, err, string(data))
 			//删除链接map
 			delMap[userId] = conn.conn
+		} else {
+			logx.WithContext(ctx).Infof("SendAllConn WriteMessage success DeleteConn%v err: %+v, data: %v", userId, err, string(data))
 		}
 	}
 	p.rw.RUnlock()
@@ -253,7 +260,7 @@ func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) boo
 	conn, err := p.GetConn(userId)
 	if err != nil {
 		// 处理连接不存在的情况
-		logx.WithContext(ctx).Errorf("WriteMessage failed   %+v", err)
+		logx.WithContext(ctx).Errorf("WriteMessage failed userId%v  err: %v, data: %v", userId, err, string(data))
 		return false
 	}
 	if conn == nil {
@@ -261,10 +268,12 @@ func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) boo
 	}
 	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed DeleteConn%v, err: %+v", userId, err)
+		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed userId%v, err: %+v", userId, err)
 		//删除链接map
 		_ = conn.Close()
 		p.DeleteConn(userId)
+	} else {
+		logx.WithContext(ctx).Infof("SendMessage WriteMessage Success userId%v, data: %v", userId, string(data))
 	}
 	return true
 }
