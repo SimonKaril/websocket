@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,13 +42,13 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 		_ = event.Ack() //
 	}()
 
-	logx.Infof("收到kafka message %v", event)
-
 	wsMsg := &mqMsg.WsMessage{}
 	if err = json.Unmarshal(event.Message().Body, wsMsg); err != nil {
 		logx.Errorf("kafka message Unmarshal err(%v)", err)
 		return
 	}
+
+	logx.Infof("收到kafka message %+v", wsMsg)
 	// wsMsg.To  表示接收者是所有用户，发送给所有用户
 	if len(wsMsg.To) == 0 {
 		sendToWebBytes, err := p.ProcessDataToSend(context.Background(), event.Message().Body)
@@ -55,10 +56,7 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 			logx.Errorf("ProcessDataToSend err(%+v) ", err)
 			return err
 		}
-		// C端用户
-		p.Mg.SendAllConn(context.Background(), sendToWebBytes)
-		// B端用户
-		p.adminMng.SendAllConn(context.Background(), sendToWebBytes)
+		p.sendAll(wsMsg, sendToWebBytes)
 		return err
 	}
 	// wsMsg.To 不为nil ，处理用户列表id
@@ -106,16 +104,56 @@ func (p *WebSocketHandler) KafkaHandler(event broker.Event) (err error) {
 			// 其他消息
 			sendData, err := p.ProcessDataToSend(context.Background(), event.Message().Body)
 			if err != nil {
-				logx.Errorf("ProcessDataToSend err(%+v)", err)
+				logx.Errorf("ProcessDataToSend err(%+v), msg: %v", err, string(event.Message().Body))
 				return err
 			}
+			logx.Infof("ProcessDataToSend sendData(%v)", string(sendData))
+			p.sendToUserId(wsMsg, sendData, receiveId)
+		}
+	}
+	return nil
+}
+
+// 发送消息给所有用户
+func (p *WebSocketHandler) sendAll(wsMsg *mqMsg.WsMessage, sendToWebBytes []byte) {
+	if len(wsMsg.UserType) == 0 {
+		// C端用户
+		p.Mg.SendAllConn(context.Background(), sendToWebBytes)
+		// B端用户
+		p.adminMng.SendAllConn(context.Background(), sendToWebBytes)
+	} else {
+		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeMember)) {
+			// C端用户
+			p.Mg.SendAllConn(context.Background(), sendToWebBytes)
+		}
+		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAdmin)) ||
+			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeCompany)) ||
+			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAgent)) {
+			// B端用户
+			p.adminMng.SendAllConn(context.Background(), sendToWebBytes)
+		}
+	}
+}
+
+// 发送消息给指定用户
+func (p *WebSocketHandler) sendToUserId(wsMsg *mqMsg.WsMessage, sendData []byte, receiveId int64) {
+	if len(wsMsg.UserType) == 0 {
+		// C端用户
+		p.Mg.SendMessage(context.Background(), sendData, receiveId)
+		// B端用户
+		p.adminMng.SendMessage(context.Background(), sendData, receiveId)
+	} else {
+		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeMember)) {
 			// C端用户
 			p.Mg.SendMessage(context.Background(), sendData, receiveId)
+		}
+		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAdmin)) ||
+			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeCompany)) ||
+			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAgent)) {
 			// B端用户
 			p.adminMng.SendMessage(context.Background(), sendData, receiveId)
 		}
 	}
-	return nil
 }
 
 func (p *WebSocketHandler) GetClaimInfo(ctx context.Context, tokenString string) (*users.JwtCustomInfo, error) {
