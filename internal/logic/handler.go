@@ -121,6 +121,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 	if p.UserType <= int32(users.UserType_UserTypeMember) {
 		// C端用户
 		logx.WithContext(ctx).Infof("C端用户连接, userId(%v), connId(%v)", p.UserId, p.ConnId)
+		// 获取当前用户在本服务的老连接
 		conn, _ := connMg.GetConn(p.UserId)
 		if conn != nil {
 			sendMsg := app.WsMsg{
@@ -148,15 +149,17 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 		}
 		// 将WebSocket连接添加到连接映射中
 		connMg.AddConn(p.UserId, wsConn)
-		// 将接收到的数据存入redis
-		if err := wh.SetRedisConn(ctx, p.LinkAddr, p.UserId, p.PlatFromInt, p.UserType); err != nil {
-			logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", p.UserId)
-		}
-		// 通知其他服务让之前的连接下线
+
+		// 通知其他服务让该老连接下线
 		connInfo, _ := wh.GetRedisConn(ctx, p.UserId)
 		if connInfo != nil {
 			// 之前连接在其他服务,通知其他服务
-			_ = wh.TellKafkaOffline(ctx, connInfo.Data.(string), p.UserId, int64(p.PlatFromInt))
+			_ = wh.TellKafkaOffline(ctx, connInfo.LinkAddr, p.UserId, int64(p.PlatFromInt))
+		}
+
+		// 将接收到的数据存入redis
+		if err := wh.SetRedisConn(ctx, p.LinkAddr, p.UserId, p.PlatFromInt, p.UserType); err != nil {
+			logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", p.UserId)
 		}
 	} else {
 		// B端用户

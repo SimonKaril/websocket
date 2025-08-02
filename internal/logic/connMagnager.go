@@ -256,16 +256,15 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 	}
 	logx.WithContext(ctx).Infof("SendAllConn DeleteConn userIdList(%v)", userIdList)
 }
+
 func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) bool {
 	conn, err := p.GetConn(userId)
-	if err != nil {
+	if err != nil || conn == nil {
 		// 处理连接不存在的情况
 		logx.WithContext(ctx).Errorf("WriteMessage failed userId%v  err: %v, data: %v", userId, err, string(data))
 		return false
 	}
-	if conn == nil {
-		return false
-	}
+
 	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed userId%v, err: %+v", userId, err)
