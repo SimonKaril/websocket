@@ -103,10 +103,10 @@ var (
 func handler(wh *logic.WebSocketHandler, w http.ResponseWriter, r *http.Request) {
 	conn, err := upGrader.Upgrade(w, r, nil)
 	if err != nil {
-		logx.Errorf("handler upgrade error:", err)
+		logx.Errorf("handler upgrade error(%+v)", err)
 		return
 	}
 	// 获取ctx
 	ctx := context.Background()
-	go logic.ManageConnection(conn, ctx, wh, r)
+	go logic.ManageConnection(conn, ctx, wh)
 }

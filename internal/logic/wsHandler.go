@@ -22,6 +22,14 @@ import (
 	"github.com/zeromicro/go-zero/core/stores/redis"
 )
 
+type UserConnInfo struct {
+	UserId      int64  `json:"userId"`      // 用户ID
+	UserType    int32  `json:"userType"`    // 用户类型
+	LinkAddr    string `json:"linkAddr"`    // 链接四元组
+	PlatFormInt int32  `json:"platFormInt"` // 平台类型
+	RefreshTime int64  `json:"refreshTime"` // 用于记录最后一次刷新时间
+}
+
 type WebSocketHandler struct {
 	// 这里可以添加任何您需要的字段，比如数据库连接、配置等
 	redisCli *redis.Redis
@@ -178,46 +186,32 @@ func (p *WebSocketHandler) GetClaimInfo(ctx context.Context, tokenString string)
 	return rest.Info, nil
 }
 
-func (p *WebSocketHandler) SetRedisConn(ctx context.Context, linkAddr string, message []byte, userId, platForm int64) error {
-	webMessage := app.WsMsg{}
-	err := json.Unmarshal(message, &webMessage)
-	if err != nil {
-		logx.WithContext(ctx).Errorf("Error reading message(%+v)", err)
-		return err
-	}
-	messageIdStr := webMessage.MsgId
-	if messageIdStr == "" {
-		messageIdStr = strconv.FormatInt(idMaker.GenerateId(), 10)
-	}
-	connInfo := &mqMsg.WsMessage{
-		To:        []int64{userId},
-		SendTime:  time.Now().Unix(),
-		Cmd:       webMessage.Cmd,
-		Data:      linkAddr,
-		PlatForm:  platForm,
-		MessageId: messageIdStr,
+func (p *WebSocketHandler) SetRedisConn(ctx context.Context, linkAddr string, userId int64, platForm, userType int32) error {
+	connInfo := &UserConnInfo{
+		UserId:      userId,
+		UserType:    userType, // 默认是C端用户
+		LinkAddr:    linkAddr,
+		PlatFormInt: platForm,
+		RefreshTime: time.Now().UnixMilli(),
 	}
 	bytes, _ := json.Marshal(connInfo)
 	setValue := string(bytes)
 
 	score := time.Now().Add(time.Second * base.WsConnectExpireTime).UnixMilli()
-	paltformKey := getUserWebSocketOnlineKey(userId, int32(platForm))
-
-	err = p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
+	onlineKey := getUserWebSocketOnlineKey(userId, platForm)
+	if err := p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
 		pipeliner.SetEx(ctx, fmt.Sprintf(base.UserWebSocket, userId), setValue, base.WsConnectExpireTime*time.Second)
 		pipeliner.ZAdd(ctx, base.UserWebSocketOnline, redis.Z{
 			Score:  float64(score),
-			Member: paltformKey,
+			Member: onlineKey,
 		})
-		_, err = pipeliner.Exec(ctx)
-		if err != nil {
+		if _, err := pipeliner.Exec(ctx); err != nil {
 			logx.WithContext(ctx).Errorf("SetRedisConn set user info to redis err, err: %+v, "+
-				"paltformKey: %v, userId: %v", err, paltformKey, userId)
+				"onlineKey: %v, userId: %v", err, onlineKey, userId)
+			return err
 		}
-		return err
-	})
-
-	if err != nil {
+		return nil
+	}); err != nil {
 		logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v\n", userId) //
 		return err
 	}
@@ -261,7 +255,7 @@ func (p *WebSocketHandler) DeleteRedisConn(ctx context.Context, userId int64) er
 	return nil
 }
 
-func (p *WebSocketHandler) TellKafkaOffline(ctx context.Context, linkAddr string, userId, platForm int64) error {
+func (p *WebSocketHandler) TellKafkaOffline(ctx context.Context, linkAddr string, userId int64, platForm int64) error {
 	sendTime := time.Now().Unix()
 	err := p.Mg.publishDataToMq(userId, sendTime, platForm, app.WsCmdKickOut, linkAddr)
 	if err != nil {
