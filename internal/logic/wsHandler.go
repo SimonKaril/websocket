@@ -22,14 +22,6 @@ import (
 	"github.com/zeromicro/go-zero/core/stores/redis"
 )
 
-type UserConnInfo struct {
-	UserId      int64  `json:"userId"`      // 用户ID
-	UserType    int32  `json:"userType"`    // 用户类型
-	LinkAddr    string `json:"linkAddr"`    // 链接四元组
-	PlatFormInt int32  `json:"platFormInt"` // 平台类型
-	RefreshTime int64  `json:"refreshTime"` // 用于记录最后一次刷新时间
-}
-
 type WebSocketHandler struct {
 	// 这里可以添加任何您需要的字段，比如数据库连接、配置等
 	redisCli *redis.Redis
@@ -208,12 +200,12 @@ func (p *WebSocketHandler) GetClaimInfo(ctx context.Context, tokenString string)
 }
 
 func (p *WebSocketHandler) SetRedisConn(ctx context.Context, linkAddr string, userId int64, platForm, userType int32) error {
-	connInfo := &UserConnInfo{
+	connInfo := &mqMsg.UserConnInfo{
 		UserId:      userId,
-		UserType:    userType, // 默认是C端用户
+		UserType:    userType,
 		LinkAddr:    linkAddr,
 		PlatFormInt: platForm,
-		RefreshTime: time.Now().UnixMilli(),
+		RefreshTime: time.Now().Unix(),
 	}
 	bytes, _ := json.Marshal(connInfo)
 	setValue := string(bytes)
@@ -239,14 +231,14 @@ func (p *WebSocketHandler) SetRedisConn(ctx context.Context, linkAddr string, us
 	return nil
 }
 
-func (p *WebSocketHandler) GetRedisConn(ctx context.Context, userId int64) (*UserConnInfo, error) {
+func (p *WebSocketHandler) GetRedisConn(ctx context.Context, userId int64) (*mqMsg.UserConnInfo, error) {
 	data, err := p.redisCli.Get(fmt.Sprintf(base.UserWebSocket, userId))
 	if err != nil && !errors.Is(err, redis.Nil) {
 		logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", userId)
 		return nil, err
 	}
 	if len(data) > 0 {
-		var connInfo UserConnInfo
+		var connInfo mqMsg.UserConnInfo
 		if err = json.Unmarshal([]byte(data), &connInfo); err != nil {
 			logx.WithContext(ctx).Errorf("json parse err(%+v)  %v", err, userId)
 			return nil, err
