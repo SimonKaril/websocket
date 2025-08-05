@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"sync"
 	"time"
 
-	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/websocket/base"
@@ -256,16 +254,15 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 	}
 	logx.WithContext(ctx).Infof("SendAllConn DeleteConn userIdList(%v)", userIdList)
 }
+
 func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) bool {
 	conn, err := p.GetConn(userId)
-	if err != nil {
+	if err != nil || conn == nil {
 		// 处理连接不存在的情况
 		logx.WithContext(ctx).Errorf("WriteMessage failed userId%v  err: %v, data: %v", userId, err, string(data))
 		return false
 	}
-	if conn == nil {
-		return false
-	}
+
 	err = conn.WriteMessage(websocket.TextMessage, data)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed userId%v, err: %+v", userId, err)
@@ -283,6 +280,7 @@ func (p *ConnMg) DeleteConn(userId int64) *ConnMg {
 	delete(p.m, userId)
 	return p
 }
+
 func (p *ConnMg) DeleteRedisConn(ctx context.Context, userId int64, platforms ...int32) error {
 	platformKeys := make([]interface{}, 0, len(platforms))
 	if len(platforms) == 0 {
@@ -306,6 +304,7 @@ func (p *ConnMg) DeleteRedisConn(ctx context.Context, userId int64, platforms ..
 	}
 	return nil
 }
+
 func (p *ConnMg) PeriodicCheck() {
 	for range p.ticker.C {
 		p.rw.Lock()
@@ -338,25 +337,6 @@ func (p *ConnMg) ConnExtendLife(userId int64) {
 	if ok {
 		conn.lastTime = time.Now().Unix() // 更新最后活动时间
 	}
-}
-
-func (p *ConnMg) publishDataToMq(to, SendTime, platForm int64, Cmd, Data string) error {
-
-	messageIdStr := strconv.FormatInt(idMaker.GenerateId(), 10)
-	msg := &mqMsg.WsMessage{
-		To:        []int64{to}, //userid
-		Cmd:       Cmd,         // 命令  下线为 offline
-		Data:      Data,        // offline 消息为四元组  其他 透传
-		PlatForm:  platForm,
-		MessageId: messageIdStr,
-		SendTime:  SendTime, // 发送时间
-	}
-
-	bytes, _ := json.Marshal(msg)
-	err := p.kafka.Publish(mqMsg.TopicWsSend, &broker.Message{
-		Body: bytes,
-	})
-	return err
 }
 
 func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {

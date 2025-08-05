@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"git.168tzi.com/cash/websocket/internal/dao/cache"
 	"github.com/zeromicro/go-zero/core/prometheus"
 	"net/http"
 
@@ -12,6 +13,7 @@ import (
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"git.168tzi.com/cash/websocket/internal/logic"
+	"git.168tzi.com/cash/websocket/subscriber"
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -42,6 +44,7 @@ func main() {
 		logx.Errorf("redis connect err(%+v)", err)
 		panic(0)
 	}
+	userConnCache := cache.NewUserConnOpr(redisCli, 86400)
 	// 初始化kafka
 	bk, err := kafka.NewKafkaBroker(c.Kafka.Address, kafka.PttRandom, kafka.CnmNewest)
 	if err != nil {
@@ -52,13 +55,9 @@ func main() {
 	newConn := logic.NewConnMg(redisCli, bk)
 	// B端连接管理
 	adminConnManager := logic.NewAdminConnManager()
-	wsHandler := logic.NewWebSocketHandler(redisCli, newConn, adminConnManager)
-	if _, err := bk.Subscribe(mqMsg.TopicWsSend, wsHandler.KafkaHandler, func(opt *broker.SubscribeOptions) {
-		opt.AutoAck = false
-	}); err != nil {
-		logx.Errorf("register sms subscriber err(%v)", err)
-		panic(0)
-	}
+
+	// 订阅处理
+	subscriber.NewSubscriberHandler(userConnCache, newConn, adminConnManager, bk).SubscriberHandler()
 
 	// SSE Server
 	sseHandler := logic.NewSSEHandler(redisCli, bk)
@@ -69,8 +68,9 @@ func main() {
 		panic(0)
 	}
 
+	wsMessageHandler := logic.NewWsMessageHandler(userConnCache, newConn, adminConnManager, bk)
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
-		handler(wsHandler, w, r)
+		handler(wsMessageHandler, w, r)
 	})
 
 	http.HandleFunc("/sse", func(w http.ResponseWriter, r *http.Request) {
@@ -100,13 +100,14 @@ var (
 )
 
 // wsHandler 处理WebSocket连接
-func handler(wh *logic.WebSocketHandler, w http.ResponseWriter, r *http.Request) {
+func handler(wsHandler *logic.WsMessageHandler, w http.ResponseWriter, r *http.Request) {
 	conn, err := upGrader.Upgrade(w, r, nil)
 	if err != nil {
-		logx.Errorf("handler upgrade error:", err)
+		logx.Errorf("handler upgrade error(%+v)", err)
 		return
 	}
 	// 获取ctx
 	ctx := context.Background()
-	go logic.ManageConnection(conn, ctx, wh, r)
+
+	go wsHandler.ManageConnection(ctx, conn)
 }
