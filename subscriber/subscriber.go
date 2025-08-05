@@ -1,4 +1,4 @@
-package suscriber
+package subscriber
 
 import (
 	"git.168tzi.com/cash/common/mq/mqMsg"

@@ -1,4 +1,4 @@
-package suscriber
+package subscriber
 
 import (
 	"context"

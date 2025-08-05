@@ -13,6 +13,7 @@ import (
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"git.168tzi.com/cash/websocket/internal/logic"
+	"git.168tzi.com/cash/websocket/subscriber"
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
