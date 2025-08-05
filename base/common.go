@@ -12,3 +12,10 @@ func IntToBytes(n int) []byte {
 	binary.Write(bytesBuffer, binary.BigEndian, x)
 	return bytesBuffer.Bytes()
 }
+
+type KickoutUserOtherLink struct {
+	UserId   int64  `json:"userId"`
+	UserType int32  `json:"userType"`
+	LinkAddr string `json:"linkAddr"`
+	MsgTime  int64  `json:"msgTime"`
+}

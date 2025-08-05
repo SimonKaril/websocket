@@ -9,4 +9,6 @@ const (
 
 	SseConnectExpireTime = 60 * 60 * 24
 	UserSseRedis         = "cash:users:sse:%d:%s"
+
+	TopicKickoutUserLink = "cash.topic.ws.kickout.user.link"
 )
