@@ -41,6 +41,7 @@ type UserWsInfo struct {
 	connId      int64
 	platFromInt int32
 	linkAddr    string
+	JwtToken    string
 
 	connMg    *ConnMg
 	adminMng  *AdminConnManager
@@ -174,7 +175,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn) 
 	} else {
 		// B端用户
 		logx.WithContext(ctx).Infof("B端用户连接, userId(%v), connId(%v)", p.userId, p.connId)
-		kickConns := p.adminMng.AddConn(p.userId, p.connId, p.linkAddr, p.userType, wsConn)
+		kickConns := p.adminMng.AddConn(p.userId, p.connId, p.JwtToken, p.userType, wsConn)
 		// 写状态到redis
 		if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType); err != nil {
 			logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", p.userId)
@@ -243,6 +244,7 @@ func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.
 		logx.WithContext(ctx).Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
 		return err
 	}
+	p.JwtToken = tokenString
 	p.userId = jwtInfo.UserId
 	p.userType = jwtInfo.UserType
 	p.companyId = jwtInfo.CompanyId
