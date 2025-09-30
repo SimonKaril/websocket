@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"flag"
+	"net/http"
+
 	"git.168tzi.com/cash/websocket/internal/dao/cache"
 	"github.com/zeromicro/go-zero/core/prometheus"
-	"net/http"
 
 	"git.168tzi.com/cash/common/mq/kafka"
 	"git.168tzi.com/cash/common/mq/mqMsg"
@@ -101,6 +102,7 @@ var (
 
 // wsHandler 处理WebSocket连接
 func handler(wsHandler *logic.WsMessageHandler, w http.ResponseWriter, r *http.Request) {
+	remoteAddr := ensureRemoteAddr(r)
 	conn, err := upGrader.Upgrade(w, r, nil)
 	if err != nil {
 		logx.Errorf("handler upgrade error(%+v)", err)
@@ -109,5 +111,16 @@ func handler(wsHandler *logic.WsMessageHandler, w http.ResponseWriter, r *http.R
 	// 获取ctx
 	ctx := context.Background()
 
-	go wsHandler.ManageConnection(ctx, conn)
+	go wsHandler.ManageConnection(ctx, conn, remoteAddr)
+}
+
+func ensureRemoteAddr(r *http.Request) string {
+	ip := r.Header.Get("X=Forwarded-For")
+	if ip == "" {
+		ip = r.Header.Get("X-Real-IP")
+	}
+	if ip == "" {
+		ip = r.RemoteAddr
+	}
+	return ip
 }
