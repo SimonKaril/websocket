@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/common/svcErr"
 	"git.168tzi.com/cash/websocket/base"
 	"git.168tzi.com/cash/websocket/internal/dao/cache"
 	"github.com/pkg/errors"
-	"strconv"
-	"strings"
-	"time"
 
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/protocol/app"
@@ -330,9 +331,9 @@ func NewWsMessageHandler(userConnCache cache.UserConnCache, connMg *ConnMg, admi
 
 }
 
-func (p *WsMessageHandler) ManageConnection(ctx context.Context, wsConn *websocket.Conn) {
+func (p *WsMessageHandler) ManageConnection(ctx context.Context, wsConn *websocket.Conn, remoteAddr string) {
 	connId := idMaker.GenerateId()
-	linkAddr := fmt.Sprintf("%s-%s", wsConn.RemoteAddr().String(), wsConn.LocalAddr().String())
+	linkAddr := fmt.Sprintf("%s-%s", remoteAddr, wsConn.LocalAddr().String())
 	userWsInfo := &UserWsInfo{
 		connId:    connId,
 		linkAddr:  linkAddr,
