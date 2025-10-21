@@ -1,11 +1,14 @@
 package logic
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
+	"git.168tzi.com/cash/common/protocol/system"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/websocket/base"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 // GetRealUserIP Get the IP address of the server's connected user.
@@ -35,4 +38,40 @@ func GetAllPlatforms() []users.Platform {
 
 func getUserWebSocketOnlineKey(userId int64, platform int32) string {
 	return fmt.Sprintf(base.UserWebSocketOnlineFormat, userId, platform)
+}
+
+// 校验域名，通过域名获取用户loginType
+func GetUserTypeByDomain(ctx context.Context, domain string) (int32, bool) {
+
+	// 获取login_type
+	resp, err := system.NewSystemClient(SystemClient.Conn()).GetSysLinkSettingByUrl(ctx, &system.GetSysLinkSettingByUrlRequest{Url: domain})
+	if err != nil {
+		logx.WithContext(ctx).Errorf("getUserTypeByDomain GetSysLinkSettingByUrl err(%v) domain(%v)", err, domain)
+		return 0, false
+	}
+	if resp.BaseResp.Code != http.StatusOK {
+		logx.WithContext(ctx).Errorf("getUserTypeByDomain GetSysLinkSettingByUrl status error, resp.BaseResp(%+v) domain(%v)", resp.BaseResp, domain)
+		return 0, false
+	}
+	if resp.SysLinkSetting == nil || resp.SysLinkSetting.Url != domain {
+		logx.WithContext(ctx).Errorf("getUserTypeByDomain GetSysLinkSettingByUrl fail to get link setting, resp(%+v) domain(%v)", resp, domain)
+		return 0, false
+	}
+
+	userType := users.UserType_UserTypeMember
+	switch system.LoginType(resp.SysLinkSetting.LoginType) {
+	case system.LoginType_MEMBER:
+		userType = users.UserType_UserTypeMember
+	case system.LoginType_AGENT:
+		userType = users.UserType_UserTypeAgent
+	case system.LoginType_COMPANY:
+		userType = users.UserType_UserTypeCompany
+	case system.LoginType_ADMIN:
+		userType = users.UserType_UserTypeAdmin
+	default:
+		logx.WithContext(ctx).Errorf("getUserTypeByDomain login type not supported, resp.SysLinkSetting.LoginType: %v", resp.SysLinkSetting.LoginType)
+		return 0, false
+	}
+
+	return int32(userType), true
 }

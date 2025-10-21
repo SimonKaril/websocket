@@ -11,6 +11,7 @@ type Config struct {
 	Redis      Redis
 	Kafka      Kafka
 	UsersRpc   zrpc.RpcClientConf
+	SystemRpc  zrpc.RpcClientConf
 	Prometheus prometheus.Config
 }
 

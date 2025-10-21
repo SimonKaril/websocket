@@ -5,20 +5,20 @@ import (
 	"flag"
 	"net/http"
 
-	"git.168tzi.com/cash/websocket/internal/dao/cache"
+	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/core/conf"
+	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/prometheus"
+	"github.com/zeromicro/go-zero/core/stores/redis"
 
 	"git.168tzi.com/cash/common/mq/kafka"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/internal/config"
+	"git.168tzi.com/cash/websocket/internal/dao/cache"
 	"git.168tzi.com/cash/websocket/internal/logic"
 	"git.168tzi.com/cash/websocket/subscriber"
-	"github.com/gorilla/websocket"
-	"github.com/zeromicro/go-zero/core/conf"
-	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/stores/redis"
 )
 
 var configFile = flag.String("f", "etc/ws.yaml", "the config file")
@@ -30,7 +30,7 @@ func main() {
 	// 初始化日志
 	initLog(&c.Log)
 	// 初始化逻辑
-	logic.InitUserClient(&c)
+	logic.InitClient(&c)
 
 	// 初始化prometheus
 	prometheus.StartAgent(c.Prometheus)
