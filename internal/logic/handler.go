@@ -35,7 +35,7 @@ func InitClient(c *config.Config) {
 		logx.Errorf("users create err(%+v)", err)
 		panic(0)
 	}
-	systemClient, err := zrpc.NewClient(c.UsersRpc)
+	systemClient, err := zrpc.NewClient(c.SystemRpc)
 	if err != nil {
 		logx.Errorf("system create err(%+v)", err)
 		panic(0)
