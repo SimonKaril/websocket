@@ -11,4 +11,6 @@ const (
 	UserSseRedis         = "cash:users:sse:%d:%s"
 
 	TopicKickoutUserLink = "cash.topic.ws.kickout.user.link"
+
+	DomainKey = "X-Domain"
 )

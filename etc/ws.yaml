@@ -17,6 +17,13 @@ UsersRpc:
     Key: cash.users.rpc
   Timeout: 5000 # 5秒
 
+SystemRpc:
+  Etcd:
+    Hosts:
+      - etcd:2379
+    Key: cash.system.rpc
+  Timeout: 5000 # 5秒
+
 Log:
   ServiceName: websocket-svc
   Mode: console

@@ -31,7 +31,7 @@ type SseGameOpenBetsRequest struct {
 	GameName []string `json:"game_name"`
 }
 
-func VerifyLoginToken(ctx context.Context, tokenString string) (int64, error) {
+func VerifyLoginToken(ctx context.Context, tokenString string, userType int32) (int64, error) {
 	if len(tokenString) < len(base.PreToken) {
 		return 0, errors.New("Authorization Token is err")
 	}
@@ -50,7 +50,15 @@ func VerifyLoginToken(ctx context.Context, tokenString string) (int64, error) {
 		logx.WithContext(ctx).Infof("VerifyToken user rpc resp(%+v) token(%s)", rest, token)
 		return 0, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
 	}
-	return rest.Info.UserId, nil
+	for _, info := range rest.Info {
+		if info == nil || info.UserType != userType {
+			continue
+		}
+		if info.UserType == userType {
+			return info.UserId, nil
+		}
+	}
+	return 0, nil
 }
 
 func onRegister(stream *sse.Stream, sub *sse.Subscriber) {
@@ -68,13 +76,26 @@ func onRegister(stream *sse.Stream, sub *sse.Subscriber) {
 		userId = tmp.(int64)
 	}
 
+	xDomainInter := sub.Ctx.Value("xDomain")
+	domain := ""
+	if xDomainInter != nil {
+		domain = xDomainInter.(string)
+	}
+
+	userType, ok := GetUserTypeByDomain(ctx, domain)
+	if !ok {
+		logx.WithContext(sub.Request.Context()).Errorf("SSE onRegister fail to get user type by domain, userId: %v, ok: %v", userId, ok)
+		sub.Close()
+		return
+	}
+
 	tokenString := sub.Request.Header.Get("Authorization")
 	//  通过url参数获取认证头
 	if tokenString == "" {
 		tokenString = sub.URL.Query().Get("Authorization")
 	}
-	userId, err := VerifyLoginToken(ctx, tokenString)
-	if err != nil {
+	userId, err := VerifyLoginToken(ctx, tokenString, userType)
+	if err != nil || userId == 0 {
 		logx.Errorf("SSE onRegister received:ParserToken is error(%+v) tokenString(%+v) userId(%+v)\n", err, tokenString, userId)
 		sub.Close()
 		return

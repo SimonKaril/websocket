@@ -8,31 +8,40 @@ import (
 	"strings"
 	"time"
 
-	"git.168tzi.com/cash/common/plugin/mq/broker"
-	"git.168tzi.com/cash/common/svcErr"
-	"git.168tzi.com/cash/websocket/base"
-	"git.168tzi.com/cash/websocket/internal/dao/cache"
-	"github.com/pkg/errors"
-
-	"git.168tzi.com/cash/common/idMaker"
-	"git.168tzi.com/cash/common/protocol/app"
-	"git.168tzi.com/cash/common/protocol/users"
-	"git.168tzi.com/cash/common/trace"
-	"git.168tzi.com/cash/websocket/internal/config"
 	"github.com/gorilla/websocket"
+	"github.com/pkg/errors"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/zrpc"
+
+	"git.168tzi.com/cash/common/idMaker"
+	"git.168tzi.com/cash/common/plugin/mq/broker"
+	"git.168tzi.com/cash/common/protocol/app"
+	"git.168tzi.com/cash/common/protocol/users"
+	"git.168tzi.com/cash/common/svcErr"
+	"git.168tzi.com/cash/common/trace"
+	"git.168tzi.com/cash/websocket/base"
+	"git.168tzi.com/cash/websocket/internal/config"
+	"git.168tzi.com/cash/websocket/internal/dao/cache"
 )
 
-var UserClient zrpc.Client
+var (
+	UserClient   zrpc.Client
+	SystemClient zrpc.Client
+)
 
-func InitUserClient(c *config.Config) {
+func InitClient(c *config.Config) {
 	userClient, err := zrpc.NewClient(c.UsersRpc)
 	if err != nil {
 		logx.Errorf("users create err(%+v)", err)
 		panic(0)
 	}
+	systemClient, err := zrpc.NewClient(c.UsersRpc)
+	if err != nil {
+		logx.Errorf("system create err(%+v)", err)
+		panic(0)
+	}
 	UserClient = userClient
+	SystemClient = systemClient
 }
 
 type UserWsInfo struct {
@@ -238,11 +247,23 @@ func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.
 		logx.WithContext(ctx).Errorf("authorization message is invalid, wsMsg(%+v)", wsMsg)
 		return fmt.Errorf("authorization message is invalid")
 	}
+
+	if authMsg.XDomain == "" {
+		logx.WithContext(ctx).Errorf("xDomain message is invalid, wsMsg(%+v)", wsMsg)
+		return fmt.Errorf("xDomain message is invalid")
+	}
+
+	userType, ok := GetUserTypeByDomain(ctx, authMsg.XDomain)
+	if !ok {
+		logx.WithContext(ctx).Errorf("xDomain auth failed, wsMsg(%+v)", wsMsg)
+		return fmt.Errorf("xDomain auth failed")
+	}
+
 	p.platFromInt = getTerminalCode(authMsg.Platform)
 	tokenString := authMsg.AuthToken
-	jwtInfo, err := GetClaimInfo(ctx, tokenString)
-	if err != nil {
-		logx.WithContext(ctx).Errorf("GetClaimInfo err(%+v) token(%s)", err, tokenString)
+	jwtInfo, err := GetClaimInfo(ctx, tokenString, userType)
+	if err != nil || jwtInfo == nil {
+		logx.WithContext(ctx).Errorf("GetClaimInfo err(%+v) token(%s) jwtInfo(%v)", err, tokenString, jwtInfo)
 		return err
 	}
 	p.JwtToken = tokenString
@@ -265,7 +286,7 @@ func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.
 	return nil
 }
 
-func GetClaimInfo(ctx context.Context, tokenString string) (*users.JwtCustomInfo, error) {
+func GetClaimInfo(ctx context.Context, tokenString string, userType int32) (*users.JwtCustomInfo, error) {
 	if len(tokenString) < len(base.PreToken) {
 		return nil, errors.New("Authorization Token is err")
 	}
@@ -284,7 +305,14 @@ func GetClaimInfo(ctx context.Context, tokenString string) (*users.JwtCustomInfo
 		logx.WithContext(ctx).Infof("VerifyToken user rpc resp(%+v) token(%s)", rest, token)
 		return nil, errors.New(fmt.Sprintf("%d %s", rest.BaseResp.Code, rest.BaseResp.Message))
 	}
-	return rest.Info, nil
+	for _, info := range rest.Info {
+		if info.UserType != userType {
+			continue
+		}
+		return info, nil
+	}
+
+	return nil, nil
 }
 
 func (p *UserWsInfo) handleHeartbeat(ctx context.Context, wsConn *websocket.Conn, wsMsg *app.WsMsg, mt int) error {
