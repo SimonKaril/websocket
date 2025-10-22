@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
@@ -12,9 +16,6 @@ import (
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/logx"
-	"slices"
-	"strconv"
-	"time"
 )
 
 func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
@@ -26,6 +27,14 @@ func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
 	if err = json.Unmarshal(event.Message().Body, wsMsg); err != nil {
 		logx.Errorf("WsMsgSenderHandler kafka message Unmarshal err(%v)", err)
 		return
+	}
+
+	if wsMsg.Cmd == app.WsCustomerServiceChange {
+		wsMsg, err = p.connMg.HandleCustomerServiceMsg(wsMsg)
+		if err != nil {
+			logx.Errorf("WsMsgSenderHandler handleCustomerServiceMsg err(%v)", err)
+			return err
+		}
 	}
 
 	if len(wsMsg.To) == 0 {

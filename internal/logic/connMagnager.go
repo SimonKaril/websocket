@@ -9,6 +9,9 @@ import (
 
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
+	"git.168tzi.com/cash/common/protocol/users"
+	"git.168tzi.com/cash/common/svcErr"
+	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -348,4 +351,40 @@ func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {
 	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
 		Body: bytes,
 	})
+}
+
+type CompanyOtherInfo struct {
+	UserId                int64  `json:"user_id"`                 // 公司ID
+	EnableCustomerService int32  `json:"enable_customer_service"` // 开启客服功能
+	CustomerServiceUrl    string `json:"customer_service_url"`    // 客服链接
+}
+
+func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMessage, error) {
+	ctx := trace.RecreateTraceContext(context.Background(), trace.Params{})
+
+	var data CompanyOtherInfo
+	jsonData, _ := json.Marshal(WsMsg.Data)
+	json.Unmarshal(jsonData, &data)
+	userIds, err := users.NewUsersClient(UserClient.Conn()).ListUserIdsByCompany(ctx, &users.ListUserIdsByCompanyRequest{CompanyId: []int64{data.UserId}})
+	if err != nil {
+		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, err: %+v", WsMsg, err)
+		return nil, err
+	}
+	if userIds.BaseResp.Code != svcErr.Success {
+		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", WsMsg, userIds)
+		return nil, err
+	}
+	onlineUserIds, err := users.NewUsersClient(UserClient.Conn()).ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: userIds.UserIds})
+	if err != nil {
+		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", WsMsg, err)
+		return nil, err
+	}
+	if onlineUserIds.BaseResp.Code != svcErr.Success {
+		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", WsMsg, userIds)
+		return nil, err
+	}
+	for userId := range onlineUserIds.UserStatus {
+		WsMsg.To = append(WsMsg.To, userId)
+	}
+	return WsMsg, nil
 }
