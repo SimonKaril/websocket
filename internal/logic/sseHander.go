@@ -41,7 +41,7 @@ func VerifyLoginToken(ctx context.Context, tokenString string, userType int32) (
 	}
 
 	//var req users.VerifyLoginTokenRequest
-	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
+	rest, err := GetUserRpcClient().VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
 		logx.WithContext(ctx).Errorf("VerifyToken user rpc err (%+v)", err)
 		return 0, err
