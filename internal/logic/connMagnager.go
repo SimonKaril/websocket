@@ -176,7 +176,7 @@ func (p *AdminConnManager) DeleteLink(userId int64) {
 	delete(p.mapUser, userId)
 	ctx := trace.NewContextWithTrace(context.TODO())
 	logx.WithContext(ctx).Infof("AdminConnManager DeleteLink delete user, userId: %v", userId)
-	KickOutUserOnline(ctx, userId)
+	// KickOutUserOnline(ctx, userId)
 }
 
 func (p *AdminConnManager) TimerHandler() {
