@@ -44,7 +44,7 @@ func getUserWebSocketOnlineKey(userId int64, platform int32) string {
 func GetUserTypeByDomain(ctx context.Context, domain string) (int32, bool) {
 
 	// 获取login_type
-	resp, err := GetSystemRpcClient().GetSysLinkSettingByUrl(ctx, &system.GetSysLinkSettingByUrlRequest{Url: domain})
+	resp, err := system.NewSystemClient(SystemClient.Conn()).GetSysLinkSettingByUrl(ctx, &system.GetSysLinkSettingByUrlRequest{Url: domain})
 	if err != nil {
 		logx.WithContext(ctx).Errorf("getUserTypeByDomain GetSysLinkSettingByUrl err(%v) domain(%v)", err, domain)
 		return 0, false
@@ -74,23 +74,4 @@ func GetUserTypeByDomain(ctx context.Context, domain string) (int32, bool) {
 	}
 
 	return int32(userType), true
-}
-
-// 将用户踢下线
-func KickOutUserOnline(ctx context.Context, userId int64) {
-	if userId == 0 {
-		return
-	}
-	resp, err := GetUserRpcClient().KickOutUserOnline(ctx, &users.KickOutUserOnlineRequest{
-		PeerId: userId,
-	})
-	if err != nil {
-		logx.WithContext(ctx).Errorf("KickOutUserOnline rpc request error userId: %v, err: %v", userId, err.Error())
-		return
-	}
-	if resp.Code != http.StatusOK {
-		logx.WithContext(ctx).Errorf("KickOutUserOnline code error, userId: %v, resp: %+v", userId, resp)
-		return
-	}
-	logx.WithContext(ctx).Infof("KickOutUserOnline success, userId: %v", userId)
 }

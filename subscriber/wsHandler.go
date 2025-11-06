@@ -8,16 +8,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/gorilla/websocket"
-	"github.com/zeromicro/go-zero/core/logx"
-
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
-	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/websocket/base"
+	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
@@ -98,7 +96,6 @@ func (p *SubscriberHandler) handleOtherMessage(wsMsg *mqMsg.WsMessage) error {
 		// 如果是踢出用户的消息,管理链路
 		if wsMsg.Cmd == app.WsCmdKickOut {
 			p.adminMng.DeleteLink(receiveId)
-			// TODO
 			if err := p.userConnCache.DeleteRedisConn(context.Background(), receiveId); err != nil {
 				logx.Errorf("handleOtherMessage Del userId : %d of redis and mysql is err %s", receiveId, err)
 			}
@@ -132,19 +129,17 @@ func (p *SubscriberHandler) KickoutUsersOtherLink(event broker.Event) (err error
 	defer func() {
 		_ = event.Ack()
 	}()
-	ctx := trace.NewContextWithTrace(context.TODO())
 	wsMsg := &base.KickoutUserOtherLink{}
 	if err = json.Unmarshal(event.Message().Body, wsMsg); err != nil {
-		logx.WithContext(ctx).Errorf("KickoutUsersOtherLinkkafka message Unmarshal err(%v)", err)
+		logx.Errorf("KickoutUsersOtherLinkkafka message Unmarshal err(%v)", err)
 		return
 	}
-
-	err = p.kickOutWithLinkAddr(ctx, wsMsg)
+	err = p.kickOutWithLinkAddr(wsMsg)
 	return err
 }
 
 // 将指定四元组的用户体下线
-func (p *SubscriberHandler) kickOutWithLinkAddr(ctx context.Context, wsMsg *base.KickoutUserOtherLink) error {
+func (p *SubscriberHandler) kickOutWithLinkAddr(wsMsg *base.KickoutUserOtherLink) error {
 	// 构建发送消息
 	sendMsg := app.WsMsg{
 		Cmd:     app.WsCmdKickOut,
@@ -157,15 +152,15 @@ func (p *SubscriberHandler) kickOutWithLinkAddr(ctx context.Context, wsMsg *base
 		conn, _ := p.connMg.GetConn(wsMsg.UserId)
 		if conn != nil {
 			destLinkAddr := fmt.Sprintf("%s-%s", conn.RemoteAddr().String(), conn.LocalAddr().String())
-			logx.WithContext(ctx).Infof("WebSocketHandler KafkaHandler receiveId(%v), destLinkAddr(%v)", wsMsg.UserId, destLinkAddr)
+			logx.Infof("WebSocketHandler KafkaHandler receiveId(%v), destLinkAddr(%v)", wsMsg.UserId, destLinkAddr)
 			if destLinkAddr != wsMsg.LinkAddr {
 				return nil
 			}
 			if err := conn.WriteMessage(websocket.TextMessage, sendData); err != nil {
-				logx.WithContext(ctx).Errorf("kickOutWithLinkAddr WriteMessage failed %+v", err)
+				logx.Errorf("kickOutWithLinkAddr WriteMessage failed %+v", err)
 			}
 			_ = conn.Close()
-			p.connMg.DeleteConn(ctx, wsMsg.UserId)
+			p.connMg.DeleteConn(wsMsg.UserId)
 		}
 	} else { // 管理员用户
 		p.adminMng.SendMessage(context.Background(), sendData, wsMsg.UserId)
