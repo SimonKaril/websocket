@@ -61,7 +61,7 @@ func (p *AdminConnManager) AddConn(userId, connId int64, jwtToken string, userTy
 			for _, tmp := range links.conns {
 				kickConns = append(kickConns, tmp.conn)
 			}
-			delete(p.mapUser, userId)
+			delete(p.mapUser, userId) // TODO 暂不踢出旧连接 删除redis token缓存
 		} else {
 			links.conns[connId] = &Connection{
 				conn:     conn,
@@ -96,8 +96,8 @@ func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 				logx.WithContext(ctx).Errorf("AdminConnManager WriteMessage failed userId%v, connId (%+v), data(%v) err(%+v)", userId, connId, string(data), err)
 				//删除链接map
 				delMap[connId] = conn
-			} else {
-				logx.WithContext(ctx).Infof("AdminConnManager WriteMessage success userId%v, connId (%+v), data(%v)", userId, connId, string(data))
+				//} else {
+				//	logx.WithContext(ctx).Infof("AdminConnManager WriteMessage success userId%v, connId (%+v), data(%v)", userId, connId, string(data))
 			}
 		}
 		for connId, conn := range delMap {
@@ -106,6 +106,9 @@ func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 		}
 		if len(links.conns) <= 0 {
 			delete(p.mapUser, userId)
+			logx.WithContext(ctx).Infof("AdminConnManager SendAllConn delete user, userId: %v", userId)
+			// 踢下线
+			KickOutUserOnline(ctx, userId)
 		}
 	}
 }
@@ -122,8 +125,8 @@ func (p *AdminConnManager) SendMessage(ctx context.Context, data []byte, userId 
 				//删除链接map
 				_ = conn.conn.Close()
 				delete(links.conns, connId)
-			} else {
-				logx.WithContext(ctx).Infof("WriteMessage successful  userId%v , connId: %v, data: %v", userId, connId, string(data))
+				//} else {
+				//	logx.WithContext(ctx).Infof("WriteMessage successful  userId%v , connId: %v, data: %v", userId, connId, string(data))
 			}
 		}
 	}
@@ -141,18 +144,20 @@ func (p *AdminConnManager) ConnExtendLife(userId, connId int64) {
 }
 
 // 删除当前用户的其中一条链接
-func (p *AdminConnManager) DeleteConn(userId, connId int64) bool {
+func (p *AdminConnManager) DeleteConn(ctx context.Context, userId, connId int64) bool {
 	p.rwMg.Lock()
 	defer p.rwMg.Unlock()
 	isDel := false
 	if links, ok := p.mapUser[userId]; ok {
-		if conn, ok := links.conns[connId]; ok {
+		if conn, ok2 := links.conns[connId]; ok2 {
 			isDel = true
 			_ = conn.conn.Close()
 			delete(links.conns, connId)
 		}
 		if len(links.conns) <= 0 {
 			delete(p.mapUser, userId)
+			logx.WithContext(ctx).Infof("AdminConnManager DeleteConn delete user, userId: %v", userId)
+			KickOutUserOnline(ctx, userId)
 		}
 	}
 	return isDel
@@ -169,20 +174,33 @@ func (p *AdminConnManager) DeleteLink(userId int64) {
 		}
 	}
 	delete(p.mapUser, userId)
+	ctx := trace.NewContextWithTrace(context.TODO())
+	logx.WithContext(ctx).Infof("AdminConnManager DeleteLink delete user, userId: %v", userId)
+	KickOutUserOnline(ctx, userId)
 }
 
 func (p *AdminConnManager) TimerHandler() {
+	//logx.WithContext(context.Background()).Info("AdminConnManager TimerHandler is running...")
 	for range p.ticker.C {
 		p.rwMg.Lock()
+		//logx.WithContext(trace.NewContextWithTrace(context.TODO())).Infof("TimerHandler start to hander, time: %v", time.Now().String())
 		for userId, links := range p.mapUser {
+			ctx := trace.NewContextWithTrace(context.TODO())
+			//logx.WithContext(ctx).Infof("TimerHandler links info, userId: %v, links: %+v", userId, links)
 			for connId, conn := range links.conns {
+				//logx.WithContext(ctx).Infof("TimerHandler check expired userId: %v, connId: %v, now: %v, "+
+				//	"conn.lastTime: %v, internal: %v", userId, connId, time.Now().Unix(), conn.lastTime, p.interval.Seconds())
 				if time.Now().Unix()-conn.lastTime > int64(p.interval.Seconds()) {
+					logx.WithContext(ctx).Infof("TimerHandler start to close conn, userId: %v, connId: %v", userId, connId)
 					_ = conn.conn.Close()
 					delete(links.conns, connId)
+					logx.WithContext(ctx).Infof("TimerHandler delete conn, userId: %v, connId: %v", userId, connId)
 				}
 			}
-			if len(links.conns) <= 0 {
+			if links == nil || len(links.conns) <= 0 {
 				delete(p.mapUser, userId)
+				logx.WithContext(ctx).Infof("TimerHandler kickout user, userId: %v", userId)
+				KickOutUserOnline(ctx, userId)
 			}
 		}
 		p.rwMg.Unlock()
@@ -244,8 +262,8 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 			logx.WithContext(ctx).Errorf("SendAllConn WriteMessage failed DeleteConn%v err: %+v, data: %v", userId, err, string(data))
 			//删除链接map
 			delMap[userId] = conn.conn
-		} else {
-			logx.WithContext(ctx).Infof("SendAllConn WriteMessage success DeleteConn%v err: %+v, data: %v", userId, err, string(data))
+			//} else {
+			//	logx.WithContext(ctx).Infof("SendAllConn WriteMessage success DeleteConn%v err: %+v, data: %v", userId, err, string(data))
 		}
 	}
 	p.rw.RUnlock()
@@ -253,7 +271,8 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 	for userId, conn := range delMap {
 		userIdList = append(userIdList, userId)
 		_ = conn.Close()
-		p.DeleteConn(userId)
+		p.DeleteConn(ctx, userId)
+		logx.WithContext(ctx).Infof("ConnMg SendAllConn DeleteConn delete user, userId: %v", userId)
 	}
 	logx.WithContext(ctx).Infof("SendAllConn DeleteConn userIdList(%v)", userIdList)
 }
@@ -271,16 +290,17 @@ func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) boo
 		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed userId%v, err: %+v", userId, err)
 		//删除链接map
 		_ = conn.Close()
-		p.DeleteConn(userId)
+		p.DeleteConn(ctx, userId)
 	} else {
 		logx.WithContext(ctx).Infof("SendMessage WriteMessage Success userId%v, data: %v", userId, string(data))
 	}
 	return true
 }
-func (p *ConnMg) DeleteConn(userId int64) *ConnMg {
+func (p *ConnMg) DeleteConn(ctx context.Context, userId int64) *ConnMg {
 	p.rw.Lock()
 	defer p.rw.Unlock()
 	delete(p.m, userId)
+	KickOutUserOnline(ctx, userId)
 	return p
 }
 
@@ -326,6 +346,7 @@ func (p *ConnMg) PeriodicCheck() {
 				_ = connInfo.conn.Close()
 				delete(p.m, userId)
 				p.sendOfflineTimeToMq(userId)
+				KickOutUserOnline(trace.NewContextWithTrace(context.TODO()), userId)
 			}
 		}
 		p.rw.Unlock()
@@ -365,7 +386,7 @@ func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMess
 	var data CompanyOtherInfo
 	jsonData, _ := json.Marshal(WsMsg.Data)
 	json.Unmarshal(jsonData, &data)
-	userIds, err := users.NewUsersClient(UserClient.Conn()).ListUserIdsByCompany(ctx, &users.ListUserIdsByCompanyRequest{CompanyId: []int64{data.UserId}})
+	userIds, err := GetUserRpcClient().ListUserIdsByCompany(ctx, &users.ListUserIdsByCompanyRequest{CompanyId: []int64{data.UserId}})
 	if err != nil {
 		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, err: %+v", WsMsg, err)
 		return nil, err
@@ -374,7 +395,7 @@ func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMess
 		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", WsMsg, userIds)
 		return nil, err
 	}
-	onlineUserIds, err := users.NewUsersClient(UserClient.Conn()).ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: userIds.UserIds})
+	onlineUserIds, err := GetUserRpcClient().ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: userIds.UserIds})
 	if err != nil {
 		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", WsMsg, err)
 		return nil, err
