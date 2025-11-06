@@ -167,6 +167,7 @@ func (p *SubscriberHandler) kickOutWithLinkAddr(ctx context.Context, wsMsg *base
 			}
 			_ = conn.Close()
 			p.connMg.DeleteConn(ctx, wsMsg.UserId)
+			logx.WithContext(ctx).Infof("WebSocketHandler KafkaHandler delete conn, wsMsg: %+v", wsMsg)
 		}
 	} else { // 管理员用户
 		p.adminMng.SendMessage(ctx, sendData, wsMsg.UserId)
