@@ -98,8 +98,9 @@ func (p *SubscriberHandler) handleOtherMessage(wsMsg *mqMsg.WsMessage) error {
 		// 如果是踢出用户的消息,管理链路
 		if wsMsg.Cmd == app.WsCmdKickOut {
 			p.adminMng.DeleteLink(receiveId)
-			// TODO
-			if err := p.userConnCache.DeleteRedisConn(context.Background(), receiveId); err != nil {
+			ctx := trace.NewContextWithTrace(context.Background())
+			logx.WithContext(ctx).Infof("SubscriberHandler handleOtherMessage delete link, receiveId: %v", receiveId)
+			if err := p.userConnCache.DeleteRedisConn(ctx, receiveId); err != nil {
 				logx.Errorf("handleOtherMessage Del userId : %d of redis and mysql is err %s", receiveId, err)
 			}
 		}
@@ -168,8 +169,9 @@ func (p *SubscriberHandler) kickOutWithLinkAddr(ctx context.Context, wsMsg *base
 			p.connMg.DeleteConn(ctx, wsMsg.UserId)
 		}
 	} else { // 管理员用户
-		p.adminMng.SendMessage(context.Background(), sendData, wsMsg.UserId)
+		p.adminMng.SendMessage(ctx, sendData, wsMsg.UserId)
 		p.adminMng.DeleteLink(wsMsg.UserId)
+		logx.WithContext(ctx).Errorf("SubscriberHandler adminMng DeleteLink, userId: %+v", wsMsg)
 	}
 	return nil
 }
