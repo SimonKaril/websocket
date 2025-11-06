@@ -11,6 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/pkg/errors"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/zrpc"
 
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
@@ -19,8 +20,29 @@ import (
 	"git.168tzi.com/cash/common/svcErr"
 	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/websocket/base"
+	"git.168tzi.com/cash/websocket/internal/config"
 	"git.168tzi.com/cash/websocket/internal/dao/cache"
 )
+
+var (
+	UserClient   zrpc.Client
+	SystemClient zrpc.Client
+)
+
+func InitClient(c *config.Config) {
+	userClient, err := zrpc.NewClient(c.UsersRpc)
+	if err != nil {
+		logx.Errorf("users create err(%+v)", err)
+		panic(0)
+	}
+	systemClient, err := zrpc.NewClient(c.SystemRpc)
+	if err != nil {
+		logx.Errorf("system create err(%+v)", err)
+		panic(0)
+	}
+	UserClient = userClient
+	SystemClient = systemClient
+}
 
 type UserWsInfo struct {
 	userId      int64
@@ -63,21 +85,19 @@ func (p *UserWsInfo) closeConnection(ctx context.Context,
 	if p.userType <= int32(users.UserType_UserTypeMember) { // C端用户
 		_ = wsConn.Close()
 		// 删除连接
-		connMg.DeleteConn(ctx, p.userId)
+		connMg.DeleteConn(p.userId)
 		if err := connCache.DeleteRedisConn(ctx, p.userId); err != nil {
 			logx.WithContext(ctx).Errorf("connect close, delete conn err(%+v), userId(%v)", err, p.userId)
 		} else {
 			logx.WithContext(ctx).Infof("connect close, success to delete conn, userId(%v)", p.userId)
 		}
 	} else { // B端用户
-		if !adminMng.DeleteConn(ctx, p.userId, p.connId) {
+		if !adminMng.DeleteConn(p.userId, p.connId) {
 			_ = wsConn.Close()
 		}
 	}
 	// 发送下线时间到消息队列
 	_ = connMg.sendOfflineTimeToMq(p.userId)
-	// 踢下线
-	KickOutUserOnline(ctx, p.userId)
 }
 
 func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
@@ -98,13 +118,12 @@ func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
 	if p.userId <= 0 {
 		if wsMsg.Cmd == app.WsCmdAuthorization {
 			// 处理授权消息
-			wsMsgAuth := &app.WsAuthorizationMsg{}
-			if wsMsgAuth, err = p.handleAuthorization(traceCtx, wsConn, message, mt); err != nil {
+			if err = p.handleAuthorization(traceCtx, wsConn, message, mt); err != nil {
 				logx.WithContext(traceCtx).Errorf("handleAuthorization error(%+v), userId(%v), wsMsg(%+v)", err, p.userId, &wsMsg)
 				return err
 			}
 			// 处理 WebSocket 链接
-			_ = p.wsLinkHandler(traceCtx, wsConn, wsMsgAuth)
+			_ = p.wsLinkHandler(traceCtx, wsConn)
 		} else {
 			logx.WithContext(traceCtx).Errorf("userId is not valid, wsMsg(%+v)", &wsMsg)
 			return fmt.Errorf("invalid websocket link")
@@ -119,7 +138,7 @@ func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
 }
 
 // 管理B端用户和C端用户的WebSocket连接
-func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, wsMsgAuth *app.WsAuthorizationMsg) error {
+func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn) error {
 	if p.userType <= int32(users.UserType_UserTypeMember) {
 		// C端用户
 		logx.WithContext(ctx).Infof("C端用户连接, userId(%v), connId(%v)", p.userId, p.connId)
@@ -136,10 +155,10 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 				logx.WithContext(ctx).Errorf("Websocket fail to write message err(%+v), sendToWeb(%+v), userId(%v)", err, sendMsg, p.userId)
 			}
 			_ = conn.Close()
-			p.connMg.DeleteConn(ctx, p.userId)
+			p.connMg.DeleteConn(p.userId)
 			// 用户下线通知到users服务
 			go func() {
-				resp, err := GetUserRpcClient().Logout(ctx, &users.LogoutRequest{
+				resp, err := users.NewUsersClient(UserClient.Conn()).Logout(ctx, &users.LogoutRequest{
 					UserId:     p.userId,
 					CompanyId:  p.companyId,
 					LogoutType: 4,
@@ -166,7 +185,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 	} else {
 		// B端用户
 		logx.WithContext(ctx).Infof("B端用户连接, userId(%v), connId(%v)", p.userId, p.connId)
-		kickConns := p.adminMng.AddConn(p.userId, p.connId, wsMsgAuth.AuthToken, p.userType, wsConn)
+		kickConns := p.adminMng.AddConn(p.userId, p.connId, p.JwtToken, p.userType, wsConn)
 		// 写状态到redis
 		if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType); err != nil {
 			logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", p.userId)
@@ -209,8 +228,7 @@ func (p *UserWsInfo) otherSeverKickoutUser(ctx context.Context, bk broker.Broker
 func (p *UserWsInfo) processWebSocketMessage(ctx context.Context, wsConn *websocket.Conn, wsMsg *app.WsMsg, msg []byte, mt int) error {
 	switch wsMsg.Cmd {
 	case app.WsCmdAuthorization: // 处理授权命令
-		_, err := p.handleAuthorization(ctx, wsConn, msg, mt)
-		return err
+		return p.handleAuthorization(ctx, wsConn, msg, mt)
 	case app.WsCmdHeartBeat:
 		return p.handleHeartbeat(ctx, wsConn, wsMsg, mt)
 	default:
@@ -219,7 +237,7 @@ func (p *UserWsInfo) processWebSocketMessage(ctx context.Context, wsConn *websoc
 	}
 }
 
-func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.Conn, msg []byte, mt int) (*app.WsAuthorizationMsg, error) {
+func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.Conn, msg []byte, mt int) error {
 	authMsg := &app.WsAuthorizationMsg{}
 	wsMsg := app.WsMsg{
 		Data: authMsg,
@@ -227,18 +245,18 @@ func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.
 	_ = json.Unmarshal(msg, &wsMsg)
 	if authMsg.AuthToken == "" {
 		logx.WithContext(ctx).Errorf("authorization message is invalid, wsMsg(%+v)", wsMsg)
-		return nil, fmt.Errorf("authorization message is invalid")
+		return fmt.Errorf("authorization message is invalid")
 	}
 
 	if authMsg.XDomain == "" {
 		logx.WithContext(ctx).Errorf("xDomain message is invalid, wsMsg(%+v)", wsMsg)
-		return nil, fmt.Errorf("xDomain message is invalid")
+		return fmt.Errorf("xDomain message is invalid")
 	}
 
 	userType, ok := GetUserTypeByDomain(ctx, authMsg.XDomain)
 	if !ok {
 		logx.WithContext(ctx).Errorf("xDomain auth failed, wsMsg(%+v)", wsMsg)
-		return nil, fmt.Errorf("xDomain auth failed")
+		return fmt.Errorf("xDomain auth failed")
 	}
 
 	p.platFromInt = getTerminalCode(authMsg.Platform)
@@ -246,7 +264,7 @@ func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.
 	jwtInfo, err := GetClaimInfo(ctx, tokenString, userType)
 	if err != nil || jwtInfo == nil {
 		logx.WithContext(ctx).Errorf("GetClaimInfo err(%+v) token(%s) jwtInfo(%v)", err, tokenString, jwtInfo)
-		return nil, err
+		return err
 	}
 	p.JwtToken = tokenString
 	p.userId = jwtInfo.UserId
@@ -263,9 +281,9 @@ func (p *UserWsInfo) handleAuthorization(ctx context.Context, wsConn *websocket.
 	sendData, _ := json.Marshal(sendMsg)
 	if err := wsConn.WriteMessage(mt, sendData); err != nil {
 		logx.WithContext(ctx).Errorf("Authorization WriteMessage err(%v) mt(%v) userId(%v) sendToWeb(%+v)", err, mt, p.userId, sendMsg)
-		return nil, err
+		return err
 	}
-	return authMsg, nil
+	return nil
 }
 
 func GetClaimInfo(ctx context.Context, tokenString string, userType int32) (*users.JwtCustomInfo, error) {
@@ -278,7 +296,7 @@ func GetClaimInfo(ctx context.Context, tokenString string, userType int32) (*use
 	}
 
 	//var req users.VerifyLoginTokenRequest
-	rest, err := GetUserRpcClient().VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
+	rest, err := users.NewUsersClient(UserClient.Conn()).VerifyLoginToken(ctx, &users.VerifyLoginTokenRequest{LoginToken: token})
 	if err != nil {
 		logx.WithContext(ctx).Errorf("VerifyToken user rpc err (%+v) token(%s)", err, token)
 		return nil, err
