@@ -99,7 +99,7 @@ func (p *SubscriberHandler) handleOtherMessage(wsMsg *mqMsg.WsMessage) error {
 		if wsMsg.Cmd == app.WsCmdKickOut {
 			p.adminMng.DeleteLink(receiveId)
 			ctx := trace.NewContextWithTrace(context.Background())
-			logx.WithContext(ctx).Infof("SubscriberHandler handleOtherMessage delete link, receiveId: %v", receiveId)
+			logx.WithContext(ctx).Infof("SubscriberHandler handleOtherMessage delete link, receiveId: %v, wsMsg: %+v", receiveId, wsMsg)
 			if err := p.userConnCache.DeleteRedisConn(ctx, receiveId); err != nil {
 				logx.Errorf("handleOtherMessage Del userId : %d of redis and mysql is err %s", receiveId, err)
 			}
