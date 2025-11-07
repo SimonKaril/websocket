@@ -183,6 +183,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 			for _, conn := range kickConns {
 				_ = conn.WriteMessage(websocket.TextMessage, sendData)
 				_ = conn.Close()
+				logx.WithContext(ctx).Infof("wsLinkHandler close conn and kickout user, userId: %v, conn: %v", p.userId, conn.RemoteAddr())
 			}
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,7 +58,7 @@ func (p *AdminConnManager) AddConn(userId, connId int64, jwtToken string, userTy
 	isNew := true
 	var kickConns []*websocket.Conn
 	if links, ok := p.mapUser[userId]; ok {
-		if links.JwtToken != jwtToken {
+		if strings.TrimPrefix(links.JwtToken, base.PreToken) != strings.TrimPrefix(jwtToken, base.PreToken) {
 			for _, tmp := range links.conns {
 				kickConns = append(kickConns, tmp.conn)
 			}
