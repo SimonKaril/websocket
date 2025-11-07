@@ -96,8 +96,8 @@ func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 				logx.WithContext(ctx).Errorf("AdminConnManager WriteMessage failed userId%v, connId (%+v), data(%v) err(%+v)", userId, connId, string(data), err)
 				//删除链接map
 				delMap[connId] = conn
-				//} else {
-				//	logx.WithContext(ctx).Infof("AdminConnManager WriteMessage success userId%v, connId (%+v), data(%v)", userId, connId, string(data))
+			} else {
+				logx.WithContext(ctx).Infof("AdminConnManager WriteMessage success userId%v, connId (%+v), data(%v)", userId, connId, string(data))
 			}
 		}
 		for connId, conn := range delMap {
@@ -125,8 +125,8 @@ func (p *AdminConnManager) SendMessage(ctx context.Context, data []byte, userId 
 				//删除链接map
 				_ = conn.conn.Close()
 				delete(links.conns, connId)
-				//} else {
-				//	logx.WithContext(ctx).Infof("WriteMessage successful  userId%v , connId: %v, data: %v", userId, connId, string(data))
+			} else {
+				logx.WithContext(ctx).Infof("WriteMessage successful  userId%v , connId: %v, data: %v", userId, connId, string(data))
 			}
 		}
 	}
@@ -183,7 +183,7 @@ func (p *AdminConnManager) TimerHandler() {
 	//logx.WithContext(context.Background()).Info("AdminConnManager TimerHandler is running...")
 	for range p.ticker.C {
 		p.rwMg.Lock()
-		logx.WithContext(trace.NewContextWithTrace(context.TODO())).Infof("TimerHandler start to hander, time: %v", time.Now().String())
+		//logx.WithContext(trace.NewContextWithTrace(context.TODO())).Infof("TimerHandler start to hander, time: %v", time.Now().String())
 		for userId, links := range p.mapUser {
 			ctx := trace.NewContextWithTrace(context.TODO())
 			logx.WithContext(ctx).Infof("TimerHandler links info, userId: %v, links: %+v", userId, links)
@@ -262,8 +262,8 @@ func (p *ConnMg) SendAllConn(ctx context.Context, data []byte) {
 			logx.WithContext(ctx).Errorf("SendAllConn WriteMessage failed DeleteConn%v err: %+v, data: %v", userId, err, string(data))
 			//删除链接map
 			delMap[userId] = conn.conn
-			//} else {
-			//	logx.WithContext(ctx).Infof("SendAllConn WriteMessage success DeleteConn%v err: %+v, data: %v", userId, err, string(data))
+		} else {
+			logx.WithContext(ctx).Infof("SendAllConn WriteMessage success DeleteConn%v err: %+v, data: %v", userId, err, string(data))
 		}
 	}
 	p.rw.RUnlock()
