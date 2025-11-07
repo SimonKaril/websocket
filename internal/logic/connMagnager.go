@@ -291,7 +291,7 @@ func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) boo
 		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed userId%v, err: %+v", userId, err)
 		//删除链接map
 		_ = conn.Close()
-		p.DeleteConn(ctx, userId)
+		//p.DeleteConn(ctx, userId)
 	} else {
 		logx.WithContext(ctx).Infof("SendMessage WriteMessage Success userId%v, data: %v", userId, string(data))
 	}
