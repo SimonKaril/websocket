@@ -77,7 +77,7 @@ func (p *UserWsInfo) closeConnection(ctx context.Context,
 	// 发送下线时间到消息队列
 	_ = connMg.sendOfflineTimeToMq(p.userId)
 	// 踢下线
-	KickOutUserOnline(ctx, p.userId)
+	// KickOutUserOnline(ctx, p.userId)
 }
 
 func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {

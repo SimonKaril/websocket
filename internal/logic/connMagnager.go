@@ -108,7 +108,7 @@ func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 			delete(p.mapUser, userId)
 			logx.WithContext(ctx).Infof("AdminConnManager SendAllConn delete user, userId: %v", userId)
 			// 踢下线
-			KickOutUserOnline(ctx, userId)
+			// KickOutUserOnline(ctx, userId)
 		}
 	}
 }
@@ -157,7 +157,7 @@ func (p *AdminConnManager) DeleteConn(ctx context.Context, userId, connId int64)
 		if len(links.conns) <= 0 {
 			delete(p.mapUser, userId)
 			logx.WithContext(ctx).Infof("AdminConnManager DeleteConn delete user, userId: %v", userId)
-			KickOutUserOnline(ctx, userId)
+			// KickOutUserOnline(ctx, userId)
 		}
 	}
 	return isDel
@@ -183,13 +183,13 @@ func (p *AdminConnManager) TimerHandler() {
 	//logx.WithContext(context.Background()).Info("AdminConnManager TimerHandler is running...")
 	for range p.ticker.C {
 		p.rwMg.Lock()
-		//logx.WithContext(trace.NewContextWithTrace(context.TODO())).Infof("TimerHandler start to hander, time: %v", time.Now().String())
+		logx.WithContext(trace.NewContextWithTrace(context.TODO())).Infof("TimerHandler start to hander, time: %v", time.Now().String())
 		for userId, links := range p.mapUser {
 			ctx := trace.NewContextWithTrace(context.TODO())
-			//logx.WithContext(ctx).Infof("TimerHandler links info, userId: %v, links: %+v", userId, links)
+			logx.WithContext(ctx).Infof("TimerHandler links info, userId: %v, links: %+v", userId, links)
 			for connId, conn := range links.conns {
-				//logx.WithContext(ctx).Infof("TimerHandler check expired userId: %v, connId: %v, now: %v, "+
-				//	"conn.lastTime: %v, internal: %v", userId, connId, time.Now().Unix(), conn.lastTime, p.interval.Seconds())
+				logx.WithContext(ctx).Infof("TimerHandler check expired userId: %v, connId: %v, now: %v, "+
+					"conn.lastTime: %v, internal: %v", userId, connId, time.Now().Unix(), conn.lastTime, p.interval.Seconds())
 				if time.Now().Unix()-conn.lastTime > int64(p.interval.Seconds()) {
 					logx.WithContext(ctx).Infof("TimerHandler start to close conn, userId: %v, connId: %v", userId, connId)
 					_ = conn.conn.Close()
@@ -300,7 +300,7 @@ func (p *ConnMg) DeleteConn(ctx context.Context, userId int64) *ConnMg {
 	p.rw.Lock()
 	defer p.rw.Unlock()
 	delete(p.m, userId)
-	KickOutUserOnline(ctx, userId)
+	//KickOutUserOnline(ctx, userId)
 	return p
 }
 
