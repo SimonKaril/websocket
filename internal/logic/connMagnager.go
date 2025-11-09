@@ -64,7 +64,7 @@ func (p *AdminConnManager) AddConn(userId, connId int64, jwtToken string, userTy
 			for _, tmp := range links.conns {
 				kickConns = append(kickConns, tmp.conn)
 			}
-			delete(p.mapUser, userId) // TODO 暂不踢出旧连接 删除redis token缓存
+			delete(p.mapUser, userId)
 		} else {
 			links.conns[connId] = &Connection{
 				conn:     conn,
@@ -110,8 +110,6 @@ func (p *AdminConnManager) SendAllConn(ctx context.Context, data []byte) {
 		if len(links.conns) <= 0 {
 			delete(p.mapUser, userId)
 			logx.WithContext(ctx).Infof("AdminConnManager SendAllConn delete user, userId: %v", userId)
-			// 踢下线
-			// KickOutUserOnline(ctx, userId)
 		}
 	}
 }
@@ -158,10 +156,9 @@ func (p *AdminConnManager) DeleteConn(ctx context.Context, userId, connId int64)
 			delete(links.conns, connId)
 		}
 		if len(links.conns) <= 0 {
-			// TODO 此处不删除管理器的userId, 等待心跳定时器删除该userId
+			// 此处不删除管理器的userId, 等待心跳定时器删除该userId
 			// delete(p.mapUser, userId)
 			logx.WithContext(ctx).Infof("AdminConnManager DeleteConn delete user, userId: %v", userId)
-			// KickOutUserOnline(ctx, userId)
 		}
 	}
 	return isDel
@@ -179,7 +176,6 @@ func (p *AdminConnManager) DeleteLink(ctx context.Context, userId int64) {
 	}
 	delete(p.mapUser, userId)
 	logx.WithContext(ctx).Infof("AdminConnManager DeleteLink delete user, userId: %v", userId)
-	// KickOutUserOnline(ctx, userId)
 }
 
 func (p *AdminConnManager) TimerHandler() {
@@ -294,7 +290,6 @@ func (p *ConnMg) SendMessage(ctx context.Context, data []byte, userId int64) boo
 		logx.WithContext(ctx).Errorf("SendMessage WriteMessage Failed userId%v, err: %+v", userId, err)
 		//删除链接map
 		_ = conn.Close()
-		//p.DeleteConn(ctx, userId)
 	} else {
 		logx.WithContext(ctx).Infof("SendMessage WriteMessage Success userId%v, data: %v", userId, string(data))
 	}
@@ -304,7 +299,6 @@ func (p *ConnMg) DeleteConn(ctx context.Context, userId int64) *ConnMg {
 	p.rw.Lock()
 	defer p.rw.Unlock()
 	delete(p.m, userId)
-	//KickOutUserOnline(ctx, userId)
 	return p
 }
 
@@ -336,7 +330,7 @@ func (p *ConnMg) PeriodicCheck() {
 	for range p.ticker.C {
 		p.rw.Lock()
 		expiredUsers := []int64{}
-		mapTraceId := make(map[int64]string, len(p.m))
+		//mapTraceId := make(map[int64]string, len(p.m))
 		for userId, connInfo := range p.m {
 			if time.Now().Unix()-connInfo.lastTime > int64(p.interval.Seconds()) {
 				traceId := utils.GetUUID()
@@ -344,7 +338,7 @@ func (p *ConnMg) PeriodicCheck() {
 				messageInfo := fmt.Sprintf("%d connect TimeOut", userId)
 				_ = connInfo.conn.WriteMessage(websocket.TextMessage, []byte(messageInfo))
 				expiredUsers = append(expiredUsers, userId)
-				mapTraceId[userId] = traceId
+				//mapTraceId[userId] = traceId
 			}
 		}
 		for _, userId := range expiredUsers {
@@ -353,11 +347,12 @@ func (p *ConnMg) PeriodicCheck() {
 				_ = connInfo.conn.Close()
 				delete(p.m, userId)
 				p.sendOfflineTimeToMq(userId)
-				ctx := trace.RecreateTraceContext(context.TODO(), trace.Params{
-					TraceID:    mapTraceId[userId],
-					TracerName: "ConnMgTimer",
-				})
-				KickOutUserOnline(ctx, userId)
+				// c端断网等会进行重连，故暂时不踢下线c端账号
+				//ctx := trace.RecreateTraceContext(context.TODO(), trace.Params{
+				//	TraceID:    mapTraceId[userId],
+				//	TracerName: "ConnMgTimer",
+				//})
+				//KickOutUserOnline(ctx, userId)
 			}
 		}
 		p.rw.Unlock()
@@ -378,7 +373,7 @@ func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {
 	msg := &mqMsg.OfflineTime{
 		UserId:      userId,
 		OfflineTime: time.Now().UnixMilli(),
-	} // TODO traceId
+	}
 	bytes, _ := json.Marshal(msg)
 	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
 		Body: bytes,
