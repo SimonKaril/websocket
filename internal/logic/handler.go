@@ -18,6 +18,7 @@ import (
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
 	"git.168tzi.com/cash/common/trace"
+	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/base"
 	"git.168tzi.com/cash/websocket/internal/dao/cache"
 )
@@ -81,7 +82,11 @@ func (p *UserWsInfo) closeConnection(ctx context.Context,
 }
 
 func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
-	traceCtx := trace.RecreateTraceContext(context.Background(), trace.Params{})
+	traceId := utils.GetUUID()
+	traceCtx := trace.RecreateTraceContext(context.Background(), trace.Params{
+		TraceID:    traceId,
+		TracerName: "handleWebSocketMessage",
+	})
 	// 读取 WebSocket 消息
 	mt, message, err := wsConn.ReadMessage()
 	if err != nil {
@@ -105,7 +110,7 @@ func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
 			}
 			logx.WithContext(traceCtx).Infof("handleAuthorization wsMsgAuth, wsMsgAuth: %+v", wsMsgAuth)
 			// 处理 WebSocket 链接
-			_ = p.wsLinkHandler(traceCtx, wsConn, wsMsgAuth)
+			_ = p.wsLinkHandler(traceCtx, wsConn, wsMsgAuth, traceId)
 		} else {
 			logx.WithContext(traceCtx).Errorf("userId is not valid, wsMsg(%+v)", &wsMsg)
 			return fmt.Errorf("invalid websocket link")
@@ -120,7 +125,7 @@ func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
 }
 
 // 管理B端用户和C端用户的WebSocket连接
-func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, wsMsgAuth *app.WsAuthorizationMsg) error {
+func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, wsMsgAuth *app.WsAuthorizationMsg, traceId string) error {
 	if p.userType <= int32(users.UserType_UserTypeMember) {
 		// C端用户
 		logx.WithContext(ctx).Infof("C端用户连接, userId(%v), connId(%v)", p.userId, p.connId)
@@ -157,7 +162,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 		connInfo, _ := p.connCache.GetRedisConn(ctx, p.userId)
 		if connInfo != nil {
 			// 之前连接在其他服务,通知其他服务
-			_ = p.otherSeverKickoutUser(ctx, p.bk)
+			_ = p.otherSeverKickoutUser(ctx, p.bk, traceId)
 		}
 
 		// 将接收到的数据存入redis
@@ -190,12 +195,13 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 	return nil
 }
 
-func (p *UserWsInfo) otherSeverKickoutUser(ctx context.Context, bk broker.Broker) error {
+func (p *UserWsInfo) otherSeverKickoutUser(ctx context.Context, bk broker.Broker, traceId string) error {
 	msg := base.KickoutUserOtherLink{
 		UserId:   p.userId,
 		UserType: p.userType,
 		LinkAddr: p.linkAddr,
 		MsgTime:  time.Now().UnixMilli(),
+		TraceId:  traceId,
 	}
 	msgData, _ := json.Marshal(msg)
 	err := bk.Publish(base.TopicKickoutUserLink, &broker.Message{

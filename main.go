@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"net/http"
 
@@ -15,6 +14,7 @@ import (
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/common/utils"
+	"git.168tzi.com/cash/websocket/base"
 	"git.168tzi.com/cash/websocket/internal/config"
 	"git.168tzi.com/cash/websocket/internal/dao/cache"
 	"git.168tzi.com/cash/websocket/internal/logic"
@@ -109,7 +109,7 @@ func handler(wsHandler *logic.WsMessageHandler, w http.ResponseWriter, r *http.R
 		return
 	}
 	// 获取ctx
-	ctx := context.Background()
+	ctx := base.NewLogCtx(utils.GetUUID())
 
 	go wsHandler.ManageConnection(ctx, conn, remoteAddr)
 }

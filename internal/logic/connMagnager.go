@@ -8,15 +8,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
+	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/stores/redis"
+
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
 	"git.168tzi.com/cash/common/trace"
+	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/base"
-	"github.com/gorilla/websocket"
-	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/stores/redis"
 )
 
 type Connection struct {
@@ -156,7 +158,8 @@ func (p *AdminConnManager) DeleteConn(ctx context.Context, userId, connId int64)
 			delete(links.conns, connId)
 		}
 		if len(links.conns) <= 0 {
-			delete(p.mapUser, userId)
+			// TODO 此处不删除管理器的userId, 等待心跳定时器删除该userId
+			// delete(p.mapUser, userId)
 			logx.WithContext(ctx).Infof("AdminConnManager DeleteConn delete user, userId: %v", userId)
 			// KickOutUserOnline(ctx, userId)
 		}
@@ -165,7 +168,7 @@ func (p *AdminConnManager) DeleteConn(ctx context.Context, userId, connId int64)
 }
 
 // 删除当前用户所有链接
-func (p *AdminConnManager) DeleteLink(userId int64) {
+func (p *AdminConnManager) DeleteLink(ctx context.Context, userId int64) {
 	p.rwMg.Lock()
 	defer p.rwMg.Unlock()
 	if links, ok := p.mapUser[userId]; ok {
@@ -175,18 +178,18 @@ func (p *AdminConnManager) DeleteLink(userId int64) {
 		}
 	}
 	delete(p.mapUser, userId)
-	ctx := trace.NewContextWithTrace(context.TODO())
 	logx.WithContext(ctx).Infof("AdminConnManager DeleteLink delete user, userId: %v", userId)
 	// KickOutUserOnline(ctx, userId)
 }
 
 func (p *AdminConnManager) TimerHandler() {
-	//logx.WithContext(context.Background()).Info("AdminConnManager TimerHandler is running...")
 	for range p.ticker.C {
 		p.rwMg.Lock()
-		//logx.WithContext(trace.NewContextWithTrace(context.TODO())).Infof("TimerHandler start to hander, time: %v", time.Now().String())
 		for userId, links := range p.mapUser {
-			ctx := trace.NewContextWithTrace(context.TODO())
+			ctx := trace.RecreateTraceContext(context.TODO(), trace.Params{
+				TraceID:    utils.GetUUID(),
+				TracerName: "AdminConnManagerTimer",
+			})
 			logx.WithContext(ctx).Infof("TimerHandler links info, userId: %v, links: %+v", userId, links)
 			for connId, conn := range links.conns {
 				logx.WithContext(ctx).Infof("TimerHandler check expired userId: %v, connId: %v, now: %v, "+
@@ -333,12 +336,15 @@ func (p *ConnMg) PeriodicCheck() {
 	for range p.ticker.C {
 		p.rw.Lock()
 		expiredUsers := []int64{}
+		mapTraceId := make(map[int64]string, len(p.m))
 		for userId, connInfo := range p.m {
 			if time.Now().Unix()-connInfo.lastTime > int64(p.interval.Seconds()) {
-				logx.Infof("Key '%d' does not exist or has already expired.", userId)
+				traceId := utils.GetUUID()
+				logx.WithContext(base.NewLogCtx(traceId)).Infof("Key '%d' does not exist or has already expired.", userId)
 				messageInfo := fmt.Sprintf("%d connect TimeOut", userId)
 				_ = connInfo.conn.WriteMessage(websocket.TextMessage, []byte(messageInfo))
 				expiredUsers = append(expiredUsers, userId)
+				mapTraceId[userId] = traceId
 			}
 		}
 		for _, userId := range expiredUsers {
@@ -347,7 +353,11 @@ func (p *ConnMg) PeriodicCheck() {
 				_ = connInfo.conn.Close()
 				delete(p.m, userId)
 				p.sendOfflineTimeToMq(userId)
-				KickOutUserOnline(trace.NewContextWithTrace(context.TODO()), userId)
+				ctx := trace.RecreateTraceContext(context.TODO(), trace.Params{
+					TraceID:    mapTraceId[userId],
+					TracerName: "ConnMgTimer",
+				})
+				KickOutUserOnline(ctx, userId)
 			}
 		}
 		p.rw.Unlock()
@@ -368,7 +378,7 @@ func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {
 	msg := &mqMsg.OfflineTime{
 		UserId:      userId,
 		OfflineTime: time.Now().UnixMilli(),
-	}
+	} // TODO traceId
 	bytes, _ := json.Marshal(msg)
 	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
 		Body: bytes,

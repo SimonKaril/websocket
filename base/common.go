@@ -18,4 +18,5 @@ type KickoutUserOtherLink struct {
 	UserType int32  `json:"userType"`
 	LinkAddr string `json:"linkAddr"`
 	MsgTime  int64  `json:"msgTime"`
+	TraceId  string `json:"traceId"`
 }
