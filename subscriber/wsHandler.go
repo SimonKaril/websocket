@@ -16,7 +16,6 @@ import (
 	"git.168tzi.com/cash/common/plugin/mq/broker"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
-	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/websocket/base"
 )
 
@@ -31,48 +30,50 @@ func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
 		return
 	}
 
+	traceCtx := base.NewLogCtx(wsMsg.TraceId)
+
 	if wsMsg.Cmd == app.WsCustomerServiceChange {
 		wsMsg, err = p.connMg.HandleCustomerServiceMsg(wsMsg)
 		if err != nil {
-			logx.Errorf("WsMsgSenderHandler handleCustomerServiceMsg err(%v)", err)
+			logx.WithContext(traceCtx).Errorf("WsMsgSenderHandler handleCustomerServiceMsg err(%v)", err)
 			return err
 		}
 	}
 
 	if len(wsMsg.To) == 0 {
-		err = p.handleBroadcastMessage(wsMsg)
+		err = p.handleBroadcastMessage(traceCtx, wsMsg)
 	} else {
-		err = p.handleOtherMessage(wsMsg)
+		err = p.handleOtherMessage(traceCtx, wsMsg)
 	}
 	if err != nil {
-		logx.Errorf("WsMsgSenderHandler handle message err(%v)", err)
+		logx.WithContext(traceCtx).Errorf("WsMsgSenderHandler handle message err(%v)", err)
 	}
 	return err
 }
 
-func (p *SubscriberHandler) handleBroadcastMessage(wsMsg *mqMsg.WsMessage) error {
+func (p *SubscriberHandler) handleBroadcastMessage(ctx context.Context, wsMsg *mqMsg.WsMessage) error {
 	sendToWebBytes := processDataToSend(wsMsg)
-	p.sendAll(wsMsg, sendToWebBytes)
+	p.sendAll(ctx, wsMsg, sendToWebBytes)
 	return nil
 }
 
 // 发送消息给所有用户
-func (p *SubscriberHandler) sendAll(wsMsg *mqMsg.WsMessage, sendToWebBytes []byte) {
+func (p *SubscriberHandler) sendAll(ctx context.Context, wsMsg *mqMsg.WsMessage, sendToWebBytes []byte) {
 	if len(wsMsg.UserType) == 0 {
 		// C端用户
-		p.connMg.SendAllConn(context.Background(), sendToWebBytes)
+		p.connMg.SendAllConn(ctx, sendToWebBytes)
 		// B端用户
-		p.adminMng.SendAllConn(context.Background(), sendToWebBytes)
+		p.adminMng.SendAllConn(ctx, sendToWebBytes)
 	} else {
 		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeMember)) {
 			// C端用户
-			p.connMg.SendAllConn(context.Background(), sendToWebBytes)
+			p.connMg.SendAllConn(ctx, sendToWebBytes)
 		}
 		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAdmin)) ||
 			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeCompany)) ||
 			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAgent)) {
 			// B端用户
-			p.adminMng.SendAllConn(context.Background(), sendToWebBytes)
+			p.adminMng.SendAllConn(ctx, sendToWebBytes)
 		}
 	}
 }
@@ -91,14 +92,13 @@ func processDataToSend(wsMsg *mqMsg.WsMessage) []byte {
 	return sendData
 }
 
-func (p *SubscriberHandler) handleOtherMessage(wsMsg *mqMsg.WsMessage) error {
+func (p *SubscriberHandler) handleOtherMessage(ctx context.Context, wsMsg *mqMsg.WsMessage) error {
 	for _, receiveId := range wsMsg.To {
 		sendData := processDataToSend(wsMsg)
-		p.sendToUserId(wsMsg, sendData, receiveId)
+		p.sendToUserId(ctx, wsMsg, sendData, receiveId)
 		// 如果是踢出用户的消息,管理链路
 		if wsMsg.Cmd == app.WsCmdKickOut {
-			p.adminMng.DeleteLink(receiveId)
-			ctx := trace.NewContextWithTrace(context.Background())
+			p.adminMng.DeleteLink(ctx, receiveId)
 			logx.WithContext(ctx).Infof("SubscriberHandler handleOtherMessage delete link, receiveId: %v, wsMsg: %+v", receiveId, wsMsg)
 			if err := p.userConnCache.DeleteRedisConn(ctx, receiveId); err != nil {
 				logx.Errorf("handleOtherMessage Del userId : %d of redis and mysql is err %s", receiveId, err)
@@ -109,22 +109,22 @@ func (p *SubscriberHandler) handleOtherMessage(wsMsg *mqMsg.WsMessage) error {
 }
 
 // 发送消息给指定用户
-func (p *SubscriberHandler) sendToUserId(wsMsg *mqMsg.WsMessage, sendData []byte, receiveId int64) {
+func (p *SubscriberHandler) sendToUserId(ctx context.Context, wsMsg *mqMsg.WsMessage, sendData []byte, receiveId int64) {
 	if len(wsMsg.UserType) == 0 {
 		// C端用户
-		p.connMg.SendMessage(context.Background(), sendData, receiveId)
+		p.connMg.SendMessage(ctx, sendData, receiveId)
 		// B端用户
-		p.adminMng.SendMessage(context.Background(), sendData, receiveId)
+		p.adminMng.SendMessage(ctx, sendData, receiveId)
 	} else {
 		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeMember)) {
 			// C端用户
-			p.connMg.SendMessage(context.Background(), sendData, receiveId)
+			p.connMg.SendMessage(ctx, sendData, receiveId)
 		}
 		if slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAdmin)) ||
 			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeCompany)) ||
 			slices.Contains(wsMsg.UserType, int32(users.UserType_UserTypeAgent)) {
 			// B端用户
-			p.adminMng.SendMessage(context.Background(), sendData, receiveId)
+			p.adminMng.SendMessage(ctx, sendData, receiveId)
 		}
 	}
 }
@@ -133,15 +133,14 @@ func (p *SubscriberHandler) KickoutUsersOtherLink(event broker.Event) (err error
 	defer func() {
 		_ = event.Ack()
 	}()
-	ctx := trace.NewContextWithTrace(context.TODO())
+	msg := event.Message().Body
 	wsMsg := &base.KickoutUserOtherLink{}
-	if err = json.Unmarshal(event.Message().Body, wsMsg); err != nil {
-		logx.WithContext(ctx).Errorf("KickoutUsersOtherLinkkafka message Unmarshal err(%v)", err)
+	if err = json.Unmarshal(msg, wsMsg); err != nil {
+		logx.Errorf("KickoutUsersOtherLinkkafka message Unmarshal err(%v), msg(%v)", err, string(msg))
 		return
 	}
 
-	err = p.kickOutWithLinkAddr(ctx, wsMsg)
-	return err
+	return p.kickOutWithLinkAddr(base.NewLogCtx(wsMsg.TraceId), wsMsg)
 }
 
 // 将指定四元组的用户体下线
@@ -171,7 +170,7 @@ func (p *SubscriberHandler) kickOutWithLinkAddr(ctx context.Context, wsMsg *base
 		}
 	} else { // 管理员用户
 		p.adminMng.SendMessage(ctx, sendData, wsMsg.UserId)
-		p.adminMng.DeleteLink(wsMsg.UserId)
+		p.adminMng.DeleteLink(ctx, wsMsg.UserId)
 		logx.WithContext(ctx).Errorf("SubscriberHandler adminMng DeleteLink, userId: %+v", wsMsg)
 	}
 	return nil
