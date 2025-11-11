@@ -55,7 +55,7 @@ func main() {
 	logx.Info("init kafka broker success")
 	newConn := logic.NewConnMg(redisCli, bk)
 	// B端连接管理
-	adminConnManager := logic.NewAdminConnManager()
+	adminConnManager := logic.NewAdminConnManager(userConnCache, bk)
 
 	// 订阅处理
 	subscriber.NewSubscriberHandler(userConnCache, newConn, adminConnManager, bk).SubscriberHandler()

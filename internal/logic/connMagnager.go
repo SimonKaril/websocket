@@ -19,6 +19,7 @@ import (
 	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/base"
+	"git.168tzi.com/cash/websocket/internal/dao/cache"
 )
 
 type Connection struct {
@@ -33,17 +34,21 @@ type Links struct {
 }
 
 type AdminConnManager struct {
-	rwMg     sync.RWMutex
-	mapUser  map[int64]*Links
-	ticker   *time.Ticker
-	interval time.Duration
+	rwMg      sync.RWMutex
+	mapUser   map[int64]*Links
+	ticker    *time.Ticker
+	interval  time.Duration
+	userCache cache.UserConnCache
+	kafka     broker.Broker
 }
 
-func NewAdminConnManager() *AdminConnManager {
+func NewAdminConnManager(userCache cache.UserConnCache, bk broker.Broker) *AdminConnManager {
 	mg := &AdminConnManager{
-		rwMg:     sync.RWMutex{},
-		mapUser:  make(map[int64]*Links),
-		interval: base.WsConnectExpireTime * time.Second,
+		rwMg:      sync.RWMutex{},
+		mapUser:   make(map[int64]*Links),
+		interval:  5 * base.WsConnectExpireTime * time.Second,
+		userCache: userCache,
+		kafka:     bk,
 	}
 	mg.startTimer()
 	return mg
@@ -199,12 +204,27 @@ func (p *AdminConnManager) TimerHandler() {
 			}
 			if links == nil || len(links.conns) <= 0 {
 				delete(p.mapUser, userId)
-				logx.WithContext(ctx).Infof("TimerHandler kickout user, userId: %v", userId)
-				KickOutUserOnline(ctx, userId)
+
+				// 删除在线状态
+				logx.WithContext(ctx).Infof("TimerHandler delete user online status, userId: %v", userId)
+				p.userCache.DeleteRedisConn(ctx, userId)
+				logx.WithContext(ctx).Infof("TimerHandler start to send offline time, userId: %v", userId)
+				p.sendOfflineTimeToMq(userId)
 			}
 		}
 		p.rwMg.Unlock()
 	}
+}
+
+func (p *AdminConnManager) sendOfflineTimeToMq(userId int64) error {
+	msg := &mqMsg.OfflineTime{
+		UserId:      userId,
+		OfflineTime: time.Now().UnixMilli(),
+	}
+	bytes, _ := json.Marshal(msg)
+	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
+		Body: bytes,
+	})
 }
 
 type ConnMg struct {
