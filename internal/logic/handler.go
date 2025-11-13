@@ -17,7 +17,6 @@ import (
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
-	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/base"
 	"git.168tzi.com/cash/websocket/internal/dao/cache"
@@ -83,10 +82,7 @@ func (p *UserWsInfo) closeConnection(ctx context.Context,
 
 func (p *UserWsInfo) handleWebSocketMessage(wsConn *websocket.Conn) error {
 	traceId := utils.GetUUID()
-	traceCtx := trace.RecreateTraceContext(context.Background(), trace.Params{
-		TraceID:    traceId,
-		TracerName: "handleWebSocketMessage",
-	})
+	traceCtx := base.NewLogCtx(traceId)
 	// 读取 WebSocket 消息
 	mt, message, err := wsConn.ReadMessage()
 	if err != nil {
@@ -139,8 +135,9 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 			}
 			sendData, _ := json.Marshal(sendMsg)
 			if err := conn.WriteMessage(websocket.TextMessage, sendData); err != nil {
-				logx.WithContext(ctx).Errorf("Websocket fail to write message err(%+v), sendToWeb(%+v), userId(%v)", err, sendMsg, p.userId)
+				logx.WithContext(ctx).Errorf("wsLinkHandler Websocket fail to write message err(%+v), sendToWeb(%+v), userId(%v)", err, sendMsg, p.userId)
 			}
+			logx.WithContext(ctx).Infof("wsLinkHandler kickout user, userId: %v, sendMsg: %+v", p.userId, sendMsg)
 			_ = conn.Close()
 			p.connMg.DeleteConn(ctx, p.userId)
 			// 用户下线通知到users服务
@@ -162,6 +159,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 		connInfo, _ := p.connCache.GetRedisConn(ctx, p.userId)
 		if connInfo != nil {
 			// 之前连接在其他服务,通知其他服务
+			//
 			_ = p.otherSeverKickoutUser(ctx, p.bk, traceId)
 		}
 
