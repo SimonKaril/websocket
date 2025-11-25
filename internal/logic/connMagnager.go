@@ -31,6 +31,7 @@ type Links struct {
 	conns    map[int64]*Connection
 	JwtToken string
 	userType int32
+	lastTime int64 // 用户最后活动时间, 用于用户超过2h踢出用户token
 }
 
 type AdminConnManager struct {
@@ -46,7 +47,7 @@ func NewAdminConnManager(userCache cache.UserConnCache, bk broker.Broker) *Admin
 	mg := &AdminConnManager{
 		rwMg:      sync.RWMutex{},
 		mapUser:   make(map[int64]*Links),
-		interval:  5 * base.WsConnectExpireTime * time.Second,
+		interval:  base.WsConnectExpireTime * time.Second,
 		userCache: userCache,
 		kafka:     bk,
 	}
@@ -144,7 +145,8 @@ func (p *AdminConnManager) ConnExtendLife(userId, connId int64) {
 	defer p.rwMg.Unlock()
 	if links, ok := p.mapUser[userId]; ok {
 		if conn, ok := links.conns[connId]; ok {
-			conn.lastTime = time.Now().Unix()
+			conn.lastTime = time.Now().Unix()  // 更新链路最后活动时间
+			links.lastTime = time.Now().Unix() // 更新用户最后活动时间
 		}
 	}
 }
@@ -195,6 +197,7 @@ func (p *AdminConnManager) TimerHandler() {
 			for connId, conn := range links.conns {
 				logx.WithContext(ctx).Infof("TimerHandler check expired userId: %v, connId: %v, now: %v, "+
 					"conn.lastTime: %v, internal: %v", userId, connId, time.Now().Unix(), conn.lastTime, p.interval.Seconds())
+				// 超过心跳时间未活动，关闭链接 1分钟
 				if time.Now().Unix()-conn.lastTime > int64(p.interval.Seconds()) {
 					logx.WithContext(ctx).Infof("TimerHandler start to close conn, userId: %v, connId: %v", userId, connId)
 					_ = conn.conn.Close()
@@ -202,14 +205,22 @@ func (p *AdminConnManager) TimerHandler() {
 					logx.WithContext(ctx).Infof("TimerHandler delete conn, userId: %v, connId: %v", userId, connId)
 				}
 			}
-			if links == nil || len(links.conns) <= 0 {
-				delete(p.mapUser, userId)
-
-				// 删除在线状态
-				logx.WithContext(ctx).Infof("TimerHandler delete user online status, userId: %v", userId)
-				p.userCache.DeleteRedisConn(ctx, userId)
-				logx.WithContext(ctx).Infof("TimerHandler start to send offline time, userId: %v", userId)
+			// 用户超过2h未活动，删除用户在线状态 120分钟
+			if time.Now().Unix()-links.lastTime > int64(120*p.interval.Seconds()) {
+				if len(links.conns) <= 0 {
+					delete(p.mapUser, userId)
+				}
+				// 查询redis中用户在线状态，避免误删,存在多pod情况
+				info, err := p.userCache.GetRedisConn(ctx, userId)
+				if info != nil {
+					continue
+				}
+				if err != nil {
+					logx.WithContext(ctx).Errorf("TimerHandler GetRedisConn failed, userId: %v, err: %+v", userId, err)
+				}
 				p.sendOfflineTimeToMq(userId)
+				// 删除redis的token
+				KickOutUserOnline(ctx, userId)
 			}
 		}
 		p.rwMg.Unlock()
