@@ -219,6 +219,8 @@ func (p *UserWsInfo) processWebSocketMessage(ctx context.Context, wsConn *websoc
 		return err
 	case app.WsCmdHeartBeat:
 		return p.handleHeartbeat(ctx, wsConn, wsMsg, mt)
+	case app.WsCmdUserPageEvent:
+		return p.handleUserEvent(ctx, wsMsg)
 	default:
 		logx.WithContext(ctx).Infof("Unknown message, wsMsg: %v", wsMsg)
 		return nil

@@ -46,6 +46,7 @@ func main() {
 		panic(0)
 	}
 	userConnCache := cache.NewUserConnOpr(redisCli, 86400)
+
 	// 初始化kafka
 	bk, err := kafka.NewKafkaBroker(c.Kafka.Address, kafka.PttRandom, kafka.CnmNewest)
 	if err != nil {
