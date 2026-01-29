@@ -58,6 +58,7 @@ func main() {
 	analyticsBk, err := kafka.NewKafkaBroker(c.Kafka.AnalyticsAddress, kafka.PttRandom, kafka.CnmNewest)
 	if err != nil {
 		logx.Errorf("init analytics kafka broker err (%v)", err)
+		panic(0)
 	}
 	logx.Info("init analytics kafka broker success")
 

@@ -7,9 +7,9 @@ Redis:
   Key:
 
 Kafka:
-  Address:
+  Address: # 核心业务kafka
     - "kafka:9092"
-  AnalyticsAddress:
+  AnalyticsAddress: # 非核心业务kafka
     - "kafka:9092"
 
 UsersRpc:
