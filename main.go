@@ -54,6 +54,13 @@ func main() {
 		panic(0)
 	}
 	logx.Info("init kafka broker success")
+
+	analyticsBk, err := kafka.NewKafkaBroker(c.Kafka.AnalyticsAddress, kafka.PttRandom, kafka.CnmNewest)
+	if err != nil {
+		logx.Errorf("init analytics kafka broker err (%v)", err)
+	}
+	logx.Info("init analytics kafka broker success")
+
 	newConn := logic.NewConnMg(redisCli, bk)
 	// B端连接管理
 	adminConnManager := logic.NewAdminConnManager(userConnCache, bk)
@@ -70,7 +77,7 @@ func main() {
 		panic(0)
 	}
 
-	wsMessageHandler := logic.NewWsMessageHandler(userConnCache, newConn, adminConnManager, bk)
+	wsMessageHandler := logic.NewWsMessageHandler(userConnCache, newConn, adminConnManager, bk, analyticsBk)
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		handler(wsMessageHandler, w, r)
 	})

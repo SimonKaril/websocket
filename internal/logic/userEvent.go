@@ -57,5 +57,5 @@ func (p *UserWsInfo) handleUserPageEvent(ctx context.Context, wsMsg *app.WsMsg) 
 	// 发送消息到MQ
 	header := make(map[string]string)
 	header["shardKey"] = strconv.FormatInt(p.userId, 10)
-	return p.bk.Publish(mqMsg.TopicUserActivityPageEvent, &broker.Message{Body: userPageEventData, Header: header})
+	return p.analyticsBk.Publish(mqMsg.TopicUserActivityPageEvent, &broker.Message{Body: userPageEventData, Header: header})
 }
