@@ -26,8 +26,8 @@ type Etcd struct {
 	Hosts []string
 }
 type Kafka struct {
-	Address          []string
-	AnalyticsAddress []string
+	Address          []string // 核心业务kafka
+	AnalyticsAddress []string // 非核心业务kafka(用户事件埋点等消息)
 }
 
 type Logx struct {
