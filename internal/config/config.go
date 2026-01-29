@@ -26,7 +26,8 @@ type Etcd struct {
 	Hosts []string
 }
 type Kafka struct {
-	Address []string
+	Address          []string
+	AnalyticsAddress []string
 }
 
 type Logx struct {

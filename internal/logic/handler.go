@@ -31,10 +31,11 @@ type UserWsInfo struct {
 	linkAddr    string
 	JwtToken    string
 
-	connMg    *ConnMg
-	adminMng  *AdminConnManager
-	connCache cache.UserConnCache
-	bk        broker.Broker
+	connMg      *ConnMg
+	adminMng    *AdminConnManager
+	connCache   cache.UserConnCache
+	bk          broker.Broker
+	analyticsBk broker.Broker
 }
 
 // "Web": 1,  "H5": 2,"IOS":3,"Android": 4,"admin":5
@@ -339,14 +340,16 @@ type WsMessageHandler struct {
 	connMg        *ConnMg
 	adminMng      *AdminConnManager
 	bk            broker.Broker
+	analyticsBk   broker.Broker
 }
 
-func NewWsMessageHandler(userConnCache cache.UserConnCache, connMg *ConnMg, adminMng *AdminConnManager, bk broker.Broker) *WsMessageHandler {
+func NewWsMessageHandler(userConnCache cache.UserConnCache, connMg *ConnMg, adminMng *AdminConnManager, bk, analyticsBk broker.Broker) *WsMessageHandler {
 	return &WsMessageHandler{
 		userConnCache: userConnCache,
 		connMg:        connMg,
 		adminMng:      adminMng,
 		bk:            bk,
+		analyticsBk:   analyticsBk,
 	}
 
 }
@@ -355,12 +358,13 @@ func (p *WsMessageHandler) ManageConnection(ctx context.Context, wsConn *websock
 	connId := idMaker.GenerateId()
 	linkAddr := fmt.Sprintf("%s-%s", remoteAddr, wsConn.LocalAddr().String())
 	userWsInfo := &UserWsInfo{
-		connId:    connId,
-		linkAddr:  linkAddr,
-		connMg:    p.connMg,
-		adminMng:  p.adminMng,
-		connCache: p.userConnCache,
-		bk:        p.bk,
+		connId:      connId,
+		linkAddr:    linkAddr,
+		connMg:      p.connMg,
+		adminMng:    p.adminMng,
+		connCache:   p.userConnCache,
+		bk:          p.bk,
+		analyticsBk: p.analyticsBk,
 	}
 	defer userWsInfo.closeConnection(ctx, wsConn, p.adminMng, p.connMg, p.userConnCache)
 	for {

@@ -9,6 +9,8 @@ Redis:
 Kafka:
   Address:
     - "kafka:9092"
+  AnalyticsAddress:
+    - "kafka:9092"
 
 UsersRpc:
   Etcd:
