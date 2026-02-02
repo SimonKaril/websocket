@@ -53,7 +53,7 @@ func (p *UserWsInfo) handleUserPageEvent(ctx context.Context, wsMsg *app.WsMsg) 
 	if err != nil {
 		return errors.New("handleUserPageEvent marshal data err: " + err.Error())
 	}
-	logx.WithContext(ctx).Infof("handleUserPageEvent userPageEvent: %+v", userPageEvent)
+	logx.WithContext(ctx).Infof("handleUserPageEvent userRealtimePageEvent: %+v", userPageEvent)
 	// 发送消息到MQ
 	header := make(map[string]string)
 	header["shardKey"] = strconv.FormatInt(p.userId, 10)
