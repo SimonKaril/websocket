@@ -3,7 +3,7 @@ module git.168tzi.com/cash/websocket
 go 1.22.2
 
 require (
-	git.168tzi.com/cash/common v1.1.255-0.20260131061408-e42cb40be550
+	git.168tzi.com/cash/common v1.1.255-0.20260312030042-af176aaec9d9
 	github.com/gorilla/websocket v1.5.3
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/pkg/errors v0.9.1
@@ -12,7 +12,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect
-	github.com/Shopify/sarama v1.34.1 // indirect
+	github.com/IBM/sarama v1.43.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/btcsuite/btcutil v1.0.2 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
