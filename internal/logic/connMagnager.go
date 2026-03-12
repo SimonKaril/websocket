@@ -423,26 +423,56 @@ func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMess
 	var data CompanyOtherInfo
 	jsonData, _ := json.Marshal(WsMsg.Data)
 	json.Unmarshal(jsonData, &data)
-	userIds, err := GetUserRpcClient().ListUserIdsByCompany(ctx, &users.ListUserIdsByCompanyRequest{CompanyId: []int64{data.UserId}})
-	if err != nil {
-		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, err: %+v", WsMsg, err)
-		return nil, err
+	var (
+		companyId = data.UserId
+		pageSize  = 1000
+		page      = 1
+		toIds     []int64
+	)
+
+	for {
+		// 分批拉取userId
+		req := &users.ListUserIdsByCompanyRequest{
+			CompanyId: []int64{companyId},
+			Pagination: &users.Pagination{
+				Page:     int64(page),
+				PageSize: int64(pageSize),
+			},
+		}
+		userIdsResp, err := GetUserRpcClient().ListUserIdsByCompany(ctx, req)
+		if err != nil {
+			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, err: %+v", req, err)
+			return nil, err
+		}
+		if userIdsResp.BaseResp.Code != svcErr.Success {
+			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", req, userIdsResp)
+			return nil, err
+		}
+
+		batchUserIds := userIdsResp.UserIds
+		if len(batchUserIds) == 0 {
+			break
+		}
+
+		// 查询在线状态
+		onlineUserIds, err := GetUserRpcClient().ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: batchUserIds})
+		if err != nil {
+			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", WsMsg, err)
+			return nil, err
+		}
+		if onlineUserIds.BaseResp.Code != svcErr.Success {
+			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", WsMsg, userIdsResp)
+			return nil, err
+		}
+
+		for userId := range onlineUserIds.UserStatus {
+			toIds = append(toIds, userId)
+		}
+		if req.Pagination.Total < int64(page*pageSize) {
+			break
+		}
+		page++
 	}
-	if userIds.BaseResp.Code != svcErr.Success {
-		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", WsMsg, userIds)
-		return nil, err
-	}
-	onlineUserIds, err := GetUserRpcClient().ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: userIds.UserIds})
-	if err != nil {
-		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", WsMsg, err)
-		return nil, err
-	}
-	if onlineUserIds.BaseResp.Code != svcErr.Success {
-		logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", WsMsg, userIds)
-		return nil, err
-	}
-	for userId := range onlineUserIds.UserStatus {
-		WsMsg.To = append(WsMsg.To, userId)
-	}
+	WsMsg.To = toIds
 	return WsMsg, nil
 }
