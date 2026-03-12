@@ -447,7 +447,7 @@ func (p *ConnMg) HandleCustomerServiceMsg(ctx context.Context, wsMsg *mqMsg.WsMe
 			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", req, userIdsResp)
 			return nil, err
 		}
-		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserIdsByCompany Success req: %v, resp: %+v", req, userIdsResp)
+		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserIdsByCompany Success req: %+v, resp: %+v", req, userIdsResp)
 		batchUserIds := userIdsResp.UserIds
 		if len(batchUserIds) == 0 {
 			break
@@ -463,12 +463,12 @@ func (p *ConnMg) HandleCustomerServiceMsg(ctx context.Context, wsMsg *mqMsg.WsMe
 			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", wsMsg, onlineUserIds)
 			return nil, err
 		}
-		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserOnlineStatus Success req: %v, resp: %+v", wsMsg, onlineUserIds)
+		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserOnlineStatus Success resp: %+v", onlineUserIds)
 
 		for userId := range onlineUserIds.UserStatus {
 			toIds = append(toIds, userId)
 		}
-		if req.Pagination.Total < int64(page*pageSize) {
+		if userIdsResp.Pagination.Total < int64(page*pageSize) {
 			break
 		}
 		page++
