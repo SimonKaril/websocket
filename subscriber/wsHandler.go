@@ -33,7 +33,7 @@ func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
 	traceCtx := base.NewLogCtx(wsMsg.TraceId)
 
 	if wsMsg.Cmd == app.WsCustomerServiceChange {
-		wsMsg, err = p.connMg.HandleCustomerServiceMsg(wsMsg)
+		wsMsg, err = p.connMg.HandleCustomerServiceMsg(traceCtx, wsMsg)
 		if err != nil {
 			logx.WithContext(traceCtx).Errorf("WsMsgSenderHandler handleCustomerServiceMsg err(%v)", err)
 			return err

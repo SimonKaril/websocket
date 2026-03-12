@@ -417,11 +417,10 @@ type CompanyOtherInfo struct {
 	CustomerServiceUrl    string `json:"customer_service_url"`    // 客服链接
 }
 
-func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMessage, error) {
-	ctx := trace.RecreateTraceContext(context.Background(), trace.Params{})
-
+func (p *ConnMg) HandleCustomerServiceMsg(ctx context.Context, wsMsg *mqMsg.WsMessage) (*mqMsg.WsMessage, error) {
+	logx.WithContext(ctx).Infof("HandleCustomerServiceMsg start, wsMsg: %+v", wsMsg)
 	var data CompanyOtherInfo
-	jsonData, _ := json.Marshal(WsMsg.Data)
+	jsonData, _ := json.Marshal(wsMsg.Data)
 	json.Unmarshal(jsonData, &data)
 	var (
 		companyId = data.UserId
@@ -448,7 +447,7 @@ func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMess
 			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", req, userIdsResp)
 			return nil, err
 		}
-
+		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserIdsByCompany Success req: %v, resp: %+v", req, userIdsResp)
 		batchUserIds := userIdsResp.UserIds
 		if len(batchUserIds) == 0 {
 			break
@@ -457,13 +456,14 @@ func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMess
 		// 查询在线状态
 		onlineUserIds, err := GetUserRpcClient().ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: batchUserIds})
 		if err != nil {
-			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", WsMsg, err)
+			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", wsMsg, err)
 			return nil, err
 		}
 		if onlineUserIds.BaseResp.Code != svcErr.Success {
-			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", WsMsg, userIdsResp)
+			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", wsMsg, onlineUserIds)
 			return nil, err
 		}
+		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserOnlineStatus Success req: %v, resp: %+v", wsMsg, onlineUserIds)
 
 		for userId := range onlineUserIds.UserStatus {
 			toIds = append(toIds, userId)
@@ -473,6 +473,6 @@ func (p *ConnMg) HandleCustomerServiceMsg(WsMsg *mqMsg.WsMessage) (*mqMsg.WsMess
 		}
 		page++
 	}
-	WsMsg.To = toIds
-	return WsMsg, nil
+	wsMsg.To = toIds
+	return wsMsg, nil
 }
