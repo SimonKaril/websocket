@@ -65,7 +65,7 @@ func (p *UserWsInfo) closeConnection(ctx context.Context,
 		_ = wsConn.Close()
 		// 删除连接
 		connMg.DeleteConn(ctx, p.userId)
-		if err := connCache.DeleteRedisConn(ctx, p.userId); err != nil {
+		if err := connCache.DeleteRedisConn(ctx, p.userId, p.companyId); err != nil {
 			logx.WithContext(ctx).Errorf("connect close, delete conn err(%+v), userId(%v)", err, p.userId)
 		} else {
 			logx.WithContext(ctx).Infof("connect close, success to delete conn, userId(%v)", p.userId)
@@ -165,7 +165,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 		}
 
 		// 将接收到的数据存入redis
-		if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType); err != nil {
+		if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType, p.companyId); err != nil {
 			logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", p.userId)
 		}
 	} else {
@@ -173,7 +173,7 @@ func (p *UserWsInfo) wsLinkHandler(ctx context.Context, wsConn *websocket.Conn, 
 		logx.WithContext(ctx).Infof("B端用户连接, userId(%v), connId(%v)", p.userId, p.connId)
 		kickConns := p.adminMng.AddConn(p.userId, p.connId, wsMsgAuth.AuthToken, p.userType, wsConn)
 		// 写状态到redis
-		if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType); err != nil {
+		if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType, p.companyId); err != nil {
 			logx.WithContext(ctx).Errorf("Set userId to redis is error  %+v", p.userId)
 		}
 		// 剔除老链接
@@ -329,7 +329,7 @@ func (p *UserWsInfo) handleHeartbeat(ctx context.Context, wsConn *websocket.Conn
 		p.adminMng.ConnExtendLife(p.userId, p.connId)
 	}
 
-	if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType); err != nil {
+	if err := p.connCache.SetRedisConn(ctx, p.linkAddr, p.userId, p.platFromInt, p.userType, p.companyId); err != nil {
 		logx.WithContext(ctx).Errorf("SetRedisConn err(%+v) userId(%v) platFromInt(%v) userType(%v)", err, p.userId, p.platFromInt, p.userType)
 	}
 	return nil

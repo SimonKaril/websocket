@@ -14,8 +14,6 @@ import (
 
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
-	"git.168tzi.com/cash/common/protocol/users"
-	"git.168tzi.com/cash/common/svcErr"
 	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/base"
@@ -415,64 +413,4 @@ type CompanyOtherInfo struct {
 	UserId                int64  `json:"user_id"`                 // 公司ID
 	EnableCustomerService int32  `json:"enable_customer_service"` // 开启客服功能
 	CustomerServiceUrl    string `json:"customer_service_url"`    // 客服链接
-}
-
-func (p *ConnMg) HandleCustomerServiceMsg(ctx context.Context, wsMsg *mqMsg.WsMessage) (*mqMsg.WsMessage, error) {
-	logx.WithContext(ctx).Infof("HandleCustomerServiceMsg start, wsMsg: %+v", wsMsg)
-	var data CompanyOtherInfo
-	jsonData, _ := json.Marshal(wsMsg.Data)
-	json.Unmarshal(jsonData, &data)
-	var (
-		companyId = data.UserId
-		pageSize  = 1000
-		page      = 1
-		toIds     []int64
-	)
-
-	for {
-		// 分批拉取userId
-		req := &users.ListUserIdsByCompanyRequest{
-			CompanyId: []int64{companyId},
-			Pagination: &users.Pagination{
-				Page:     int64(page),
-				PageSize: int64(pageSize),
-			},
-		}
-		userIdsResp, err := GetUserRpcClient().ListUserIdsByCompany(ctx, req)
-		if err != nil {
-			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, err: %+v", req, err)
-			return nil, err
-		}
-		if userIdsResp.BaseResp.Code != svcErr.Success {
-			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserIdsByCompany Failed req: %v, resp: %+v", req, userIdsResp)
-			return nil, err
-		}
-		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserIdsByCompany Success req: %+v, resp: %+v", req, userIdsResp)
-		batchUserIds := userIdsResp.UserIds
-		if len(batchUserIds) == 0 {
-			break
-		}
-
-		// 查询在线状态
-		onlineUserIds, err := GetUserRpcClient().ListUserOnlineStatus(ctx, &users.ListUserOnlineStatusRequest{UserIds: batchUserIds})
-		if err != nil {
-			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, err: %+v", wsMsg, err)
-			return nil, err
-		}
-		if onlineUserIds.BaseResp.Code != svcErr.Success {
-			logx.WithContext(ctx).Errorf("HandleCustomerServiceMsg ListUserOnlineStatus Failed req: %v, resp: %+v", wsMsg, onlineUserIds)
-			return nil, err
-		}
-		logx.WithContext(ctx).Infof("HandleCustomerServiceMsg ListUserOnlineStatus Success resp: %+v", onlineUserIds)
-
-		for userId := range onlineUserIds.UserStatus {
-			toIds = append(toIds, userId)
-		}
-		if userIdsResp.Pagination.Total < int64(page*pageSize) {
-			break
-		}
-		page++
-	}
-	wsMsg.To = toIds
-	return wsMsg, nil
 }

@@ -31,13 +31,14 @@ func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
 	}
 
 	traceCtx := base.NewLogCtx(wsMsg.TraceId)
-
-	if wsMsg.Cmd == app.WsCustomerServiceChange {
-		wsMsg, err = p.connMg.HandleCustomerServiceMsg(traceCtx, wsMsg)
+	logx.WithContext(traceCtx).Infof("WsMsgSenderHandler wsMsg: %+v", wsMsg)
+	if wsMsg.CompanyId != 0 && len(wsMsg.To) == 0 {
+		memberIds, err := p.userConnCache.GetOnlineMemberIdsByCompany(traceCtx, wsMsg.CompanyId)
 		if err != nil {
-			logx.WithContext(traceCtx).Errorf("WsMsgSenderHandler handleCustomerServiceMsg err(%v)", err)
+			logx.WithContext(traceCtx).Errorf("GetOnlineMemberIdsByCompany UsersCache GetOnlineMemberIdsByCompany error! err(%+v)", err)
 			return err
 		}
+		wsMsg.To = memberIds
 	}
 
 	if len(wsMsg.To) == 0 {
@@ -100,7 +101,7 @@ func (p *SubscriberHandler) handleOtherMessage(ctx context.Context, wsMsg *mqMsg
 		if wsMsg.Cmd == app.WsCmdKickOut {
 			p.adminMng.DeleteLink(ctx, receiveId)
 			logx.WithContext(ctx).Infof("SubscriberHandler handleOtherMessage delete link, receiveId: %v, wsMsg: %+v", receiveId, wsMsg)
-			if err := p.userConnCache.DeleteRedisConn(ctx, receiveId); err != nil {
+			if err := p.userConnCache.DeleteRedisConn(ctx, receiveId, wsMsg.CompanyId); err != nil {
 				logx.Errorf("handleOtherMessage Del userId : %d of redis and mysql is err %s", receiveId, err)
 			}
 		}

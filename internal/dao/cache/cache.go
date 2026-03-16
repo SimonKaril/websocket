@@ -4,22 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"time"
+
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/websocket/base"
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
-	"time"
 )
 
 type UserConnCache interface {
 	// SetRedisConn 设置用户在线状态
-	SetRedisConn(ctx context.Context, linkAddr string, userId int64, platForm, userType int32) error
+	SetRedisConn(ctx context.Context, linkAddr string, userId int64, platForm, userType int32, companyId int64) error
 	// GetRedisConn 获取用户在线状态
 	GetRedisConn(ctx context.Context, userId int64) (*mqMsg.UserConnInfo, error)
 	// DeleteRedisConn 删除用户在线状态
-	DeleteRedisConn(ctx context.Context, userId int64) error
+	DeleteRedisConn(ctx context.Context, userId int64, companyId int64) error
+	// 获取公司在线会员ids
+	GetOnlineMemberIdsByCompany(ctx context.Context, companyId int64) ([]int64, error)
 }
 
 type UserConnOpr struct {
@@ -27,7 +32,7 @@ type UserConnOpr struct {
 	cacheExpire int // 缓存过期时间
 }
 
-func (p *UserConnOpr) SetRedisConn(ctx context.Context, linkAddr string, userId int64, platForm, userType int32) error {
+func (p *UserConnOpr) SetRedisConn(ctx context.Context, linkAddr string, userId int64, platForm, userType int32, companyId int64) error {
 	connInfo := &mqMsg.UserConnInfo{
 		UserId:      userId,
 		UserType:    userType,
@@ -46,6 +51,7 @@ func (p *UserConnOpr) SetRedisConn(ctx context.Context, linkAddr string, userId 
 			Score:  float64(score),
 			Member: onlineKey,
 		})
+		pipeliner.SAdd(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
 		if _, err := pipeliner.Exec(ctx); err != nil {
 			logx.WithContext(ctx).Errorf("SetRedisConn set user info to redis err, err: %+v, "+
 				"onlineKey: %v, userId: %v", err, onlineKey, userId)
@@ -76,7 +82,7 @@ func (p *UserConnOpr) GetRedisConn(ctx context.Context, userId int64) (*mqMsg.Us
 	return nil, nil
 }
 
-func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64) error {
+func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64, companyId int64) error {
 	allPlatform := GetAllPlatforms()
 	platformKeys := make([]interface{}, 0, len(allPlatform))
 	for _, platform := range allPlatform {
@@ -86,6 +92,7 @@ func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64) error {
 	err := p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
 		pipeliner.Del(ctx, fmt.Sprintf(base.UserWebSocket, userId))
 		pipeliner.ZRem(ctx, base.UserWebSocketOnline, platformKeys...)
+		pipeliner.SRem(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
 		_, err := pipeliner.Exec(ctx)
 		return err
 	})
@@ -94,6 +101,36 @@ func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64) error {
 		return err
 	}
 	return nil
+}
+
+func (p *UserConnOpr) GetOnlineMemberIdsByCompany(ctx context.Context, companyId int64) ([]int64, error) {
+	var (
+		cursor uint64
+		res    []string
+		err    error
+		allIds = make([]int64, 0)
+	)
+	for {
+		res, cursor, err = p.redisCli.SscanCtx(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), cursor, "", 50)
+		if err != nil {
+			return nil, err
+		}
+
+		ids := lo.Map(res, func(member string, _ int) int64 {
+			userId, err := strconv.ParseInt(member, 10, 64)
+			if err != nil {
+				return 0
+			}
+			return userId
+		})
+		allIds = append(allIds, ids...)
+
+		if cursor == 0 {
+			break
+		}
+	}
+
+	return allIds, nil
 }
 
 func NewUserConnOpr(rdsCli *redis.Redis, cacheExpire int) UserConnCache {
