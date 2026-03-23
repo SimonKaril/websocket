@@ -38,6 +38,10 @@ func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
 			logx.WithContext(traceCtx).Errorf("GetOnlineMemberIdsByCompany UsersCache GetOnlineMemberIdsByCompany error! err(%+v)", err)
 			return err
 		}
+		if len(memberIds) == 0 {
+			logx.WithContext(traceCtx).Infof("GetOnlineMemberIdsByCompany no member online, companyId: %d", wsMsg.CompanyId)
+			return nil
+		}
 		wsMsg.To = memberIds
 	}
 
