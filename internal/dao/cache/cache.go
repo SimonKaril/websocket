@@ -52,6 +52,7 @@ func (p *UserConnOpr) SetRedisConn(ctx context.Context, linkAddr string, userId 
 			Member: onlineKey,
 		})
 		pipeliner.SAdd(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
+		pipeliner.SAdd(ctx, fmt.Sprintf(base.UserOnlineByCmpPlatform, companyId, platForm), userId)
 		if _, err := pipeliner.Exec(ctx); err != nil {
 			logx.WithContext(ctx).Errorf("SetRedisConn set user info to redis err, err: %+v, "+
 				"onlineKey: %v, userId: %v", err, onlineKey, userId)
@@ -85,14 +86,20 @@ func (p *UserConnOpr) GetRedisConn(ctx context.Context, userId int64) (*mqMsg.Us
 func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64, companyId int64) error {
 	allPlatform := GetAllPlatforms()
 	platformKeys := make([]interface{}, 0, len(allPlatform))
+	cmpPlatformKeys := make([]string, 0, len(allPlatform))
 	for _, platform := range allPlatform {
 		platformKeys = append(platformKeys, getUserWebSocketOnlineKey(userId, int32(platform)))
+		cmpPlatformKeys = append(cmpPlatformKeys, fmt.Sprintf(base.UserOnlineByCmpPlatform, companyId, platform))
 	}
 
 	err := p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
 		pipeliner.Del(ctx, fmt.Sprintf(base.UserWebSocket, userId))
 		pipeliner.ZRem(ctx, base.UserWebSocketOnline, platformKeys...)
 		pipeliner.SRem(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
+		for _, key := range cmpPlatformKeys {
+			pipeliner.SAdd(ctx, key, userId)
+		}
+
 		_, err := pipeliner.Exec(ctx)
 		return err
 	})
