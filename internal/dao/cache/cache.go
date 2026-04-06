@@ -97,7 +97,7 @@ func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64, company
 		pipeliner.ZRem(ctx, base.UserWebSocketOnline, platformKeys...)
 		pipeliner.SRem(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
 		for _, key := range cmpPlatformKeys {
-			pipeliner.SAdd(ctx, key, userId)
+			pipeliner.SRem(ctx, key, userId)
 		}
 
 		_, err := pipeliner.Exec(ctx)
