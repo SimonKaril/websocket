@@ -33,7 +33,7 @@ func (p *SubscriberHandler) WsMsgSenderHandler(event broker.Event) (err error) {
 	traceCtx := base.NewLogCtx(wsMsg.TraceId)
 	logx.WithContext(traceCtx).Infof("WsMsgSenderHandler wsMsg: %+v", wsMsg)
 	if wsMsg.CompanyId != 0 && len(wsMsg.To) == 0 {
-		memberIds, err := p.userConnCache.GetOnlineMemberIdsByCompany(traceCtx, wsMsg.CompanyId)
+		memberIds, err := p.userConnCache.GetAllUserIdsByCompany(traceCtx, wsMsg.CompanyId)
 		if err != nil {
 			logx.WithContext(traceCtx).Errorf("GetOnlineMemberIdsByCompany UsersCache GetOnlineMemberIdsByCompany error! err(%+v)", err)
 			return err

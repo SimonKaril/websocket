@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"git.168tzi.com/cash/common/mq/mqMsg"
@@ -24,7 +25,7 @@ type UserConnCache interface {
 	// DeleteRedisConn 删除用户在线状态
 	DeleteRedisConn(ctx context.Context, userId int64, companyId int64) error
 	// 获取公司在线会员ids
-	GetOnlineMemberIdsByCompany(ctx context.Context, companyId int64) ([]int64, error)
+	GetAllUserIdsByCompany(ctx context.Context, companyId int64) ([]int64, error)
 }
 
 type UserConnOpr struct {
@@ -51,8 +52,10 @@ func (p *UserConnOpr) SetRedisConn(ctx context.Context, linkAddr string, userId 
 			Score:  float64(score),
 			Member: onlineKey,
 		})
-		pipeliner.SAdd(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
-		pipeliner.SAdd(ctx, fmt.Sprintf(base.UserOnlineByCmpPlatform, companyId, platForm), userId)
+		pipeliner.ZAdd(ctx, fmt.Sprintf(base.UserOnlinePerCompany, companyId), redis.Z{
+			Score:  float64(score),
+			Member: onlineKey,
+		})
 		if _, err := pipeliner.Exec(ctx); err != nil {
 			logx.WithContext(ctx).Errorf("SetRedisConn set user info to redis err, err: %+v, "+
 				"onlineKey: %v, userId: %v", err, onlineKey, userId)
@@ -86,19 +89,14 @@ func (p *UserConnOpr) GetRedisConn(ctx context.Context, userId int64) (*mqMsg.Us
 func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64, companyId int64) error {
 	allPlatform := GetAllPlatforms()
 	platformKeys := make([]interface{}, 0, len(allPlatform))
-	cmpPlatformKeys := make([]string, 0, len(allPlatform))
 	for _, platform := range allPlatform {
 		platformKeys = append(platformKeys, getUserWebSocketOnlineKey(userId, int32(platform)))
-		cmpPlatformKeys = append(cmpPlatformKeys, fmt.Sprintf(base.UserOnlineByCmpPlatform, companyId, platform))
 	}
 
 	err := p.redisCli.PipelinedCtx(ctx, func(pipeliner redis.Pipeliner) error {
 		pipeliner.Del(ctx, fmt.Sprintf(base.UserWebSocket, userId))
 		pipeliner.ZRem(ctx, base.UserWebSocketOnline, platformKeys...)
-		pipeliner.SRem(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), userId)
-		for _, key := range cmpPlatformKeys {
-			pipeliner.SRem(ctx, key, userId)
-		}
+		pipeliner.ZRem(ctx, fmt.Sprintf(base.UserOnlinePerCompany, companyId), platformKeys...)
 
 		_, err := pipeliner.Exec(ctx)
 		return err
@@ -110,34 +108,23 @@ func (p *UserConnOpr) DeleteRedisConn(ctx context.Context, userId int64, company
 	return nil
 }
 
-func (p *UserConnOpr) GetOnlineMemberIdsByCompany(ctx context.Context, companyId int64) ([]int64, error) {
-	var (
-		cursor uint64
-		res    []string
-		err    error
-		allIds = make([]int64, 0)
-	)
-	for {
-		res, cursor, err = p.redisCli.SscanCtx(ctx, fmt.Sprintf(base.MemberOnlinePerCmpKey, companyId), cursor, "", 50)
-		if err != nil {
-			return nil, err
-		}
-
-		ids := lo.Map(res, func(member string, _ int) int64 {
-			userId, err := strconv.ParseInt(member, 10, 64)
-			if err != nil {
-				return 0
-			}
-			return userId
-		})
-		allIds = append(allIds, ids...)
-
-		if cursor == 0 {
-			break
-		}
+func (p *UserConnOpr) GetAllUserIdsByCompany(ctx context.Context, companyId int64) ([]int64, error) {
+	now := time.Now()
+	start := now.UnixMilli()
+	stop := now.Add(time.Second * 60 * 60).UnixMilli() // 默认过期时间为60s 此处取60m
+	pairs, err := p.redisCli.ZrangebyscoreWithScoresCtx(ctx, fmt.Sprintf(base.UserOnlinePerCompany, companyId), start, stop)
+	if err != nil {
+		logx.WithContext(ctx).Errorf("ListUserIdOfOnline list user online error! err: %v, start: %v, stop: %v", err, start, stop)
+		return nil, err
 	}
 
-	return allIds, nil
+	userIds := make([]int64, 0, len(pairs))
+	for _, pair := range pairs {
+		if userId, ok := parseUserPair(ctx, pair, start); ok {
+			userIds = append(userIds, userId)
+		}
+	}
+	return userIds, nil
 }
 
 func NewUserConnOpr(rdsCli *redis.Redis, cacheExpire int) UserConnCache {
@@ -162,4 +149,35 @@ func GetAllPlatforms() []users.Platform {
 		users.Platform_PfSystem,
 		users.Platform_TG,
 	}
+}
+
+func parseUserPair(ctx context.Context, pair redis.Pair, start int64, platforms ...users.Platform) (int64, bool) {
+	if pair.Key == "" {
+		return 0, false
+	}
+	userIdPlatform := strings.TrimPrefix(pair.Key, base.UserWebSocketOnlineFormatPrefix)
+	if userIdPlatform == "" {
+		return 0, false
+	}
+	subInfo := strings.Split(userIdPlatform, ":")
+	if len(subInfo) < 2 {
+		logx.WithContext(ctx).Errorf("ListUserIdOfOnline fail to get user and paltform info, pair.Key: %v", pair.Key)
+		return 0, false
+	}
+	userId, err := strconv.ParseInt(subInfo[0], 10, 64)
+	platform, err2 := strconv.ParseInt(subInfo[1], 10, 64)
+	if err != nil || err2 != nil {
+		logx.WithContext(ctx).Errorf("ListUserIdOfOnline fail to parse user and paltform info, "+
+			"pair.Key: %v, subInfo: %v, err: %v, err2: %v", pair.Key, subInfo, err, err2)
+		return 0, false
+	}
+	if pair.Score < start {
+		return 0, false
+	}
+
+	if len(platforms) == 0 || lo.Contains(platforms, users.Platform(platform)) {
+		return userId, true
+	}
+
+	return 0, false
 }
