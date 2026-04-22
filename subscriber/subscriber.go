@@ -25,9 +25,15 @@ func NewSubscriberHandler(userConnCache cache.UserConnCache, connMg *logic.ConnM
 	}
 }
 
+const (
+	groupTopicWsMsgSend       = "group.id.ws.msg-send"
+	groupTopicKickoutUserLink = "group.id.ws.kickout-user-link"
+)
+
 func (p *SubscriberHandler) SubscriberHandler() {
 	if _, err := p.bk.Subscribe(mqMsg.TopicWsSend, p.WsMsgSenderHandler, func(opt *broker.SubscribeOptions) {
 		opt.AutoAck = false
+		opt.Queue = groupTopicWsMsgSend
 	}); err != nil {
 		logx.Errorf("register sms subscriber topic(%s) err(%v)", mqMsg.TopicWsSend, err)
 		panic(0)
@@ -35,6 +41,7 @@ func (p *SubscriberHandler) SubscriberHandler() {
 
 	if _, err := p.bk.Subscribe(base.TopicKickoutUserLink, p.KickoutUsersOtherLink, func(opt *broker.SubscribeOptions) {
 		opt.AutoAck = false
+		opt.Queue = groupTopicKickoutUserLink
 	}); err != nil {
 		logx.Errorf("register sms subscriber topic(%s) err(%v)", base.TopicKickoutUserLink, err)
 		panic(0)
