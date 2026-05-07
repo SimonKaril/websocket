@@ -1,18 +1,21 @@
 package config
 
 import (
+	"git.168tzi.com/cash/common/monitoring"
+
 	"github.com/zeromicro/go-zero/core/prometheus"
 	"github.com/zeromicro/go-zero/zrpc"
 )
 
 type Config struct {
-	ListenOn   string
-	Log        Logx
-	Redis      Redis
-	Kafka      Kafka
-	UsersRpc   zrpc.RpcClientConf
-	SystemRpc  zrpc.RpcClientConf
-	Prometheus prometheus.Config
+	ListenOn     string
+	SentryConfig monitoring.SentryConfig
+	Log          Logx
+	Redis        Redis
+	Kafka        Kafka
+	UsersRpc     zrpc.RpcClientConf
+	SystemRpc    zrpc.RpcClientConf
+	Prometheus   prometheus.Config
 }
 
 type Redis struct {

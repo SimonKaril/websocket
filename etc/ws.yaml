@@ -34,6 +34,18 @@ Log:
   Encoding: json
   KeepDays: 7
 
+SentryConfig:
+  Environment: dev
+  Dsn: "https://cf91a72b4fa0864f606328541b63da89@o4507831367565312.ingest.us.sentry.io/4511144993554432"
+  Release: "1.0"
+  ServiceName: websocket-svc
+  TracesSampleRate: 1.0
+  Debug: false
+  AttachStacktrace: false
+  SampleRate: 0.0
+  EnableInfoBreadcrumb: true
+  EnableSlowAsWarning: true
+
 Prometheus:
   Host: 0.0.0.0
   Port: 9090
