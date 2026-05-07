@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"log"
 	"net/http"
 
 	"github.com/gorilla/websocket"
@@ -10,6 +11,7 @@ import (
 	"github.com/zeromicro/go-zero/core/prometheus"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 
+	"git.168tzi.com/cash/common/monitoring"
 	"git.168tzi.com/cash/common/mq/kafka"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
@@ -29,6 +31,13 @@ func main() {
 	conf.MustLoad(*configFile, &c)
 	// 初始化日志
 	initLog(&c.Log)
+
+	flushSentry, err := monitoring.SetupSentry(c.SentryConfig)
+	if err != nil {
+		log.Fatalf("sentry init failed: %v", err)
+	}
+	defer flushSentry()
+
 	// 初始化逻辑
 	logic.InitClient(&c)
 
