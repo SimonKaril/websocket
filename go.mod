@@ -3,7 +3,7 @@ module git.168tzi.com/cash/websocket
 go 1.24.0
 
 require (
-	git.168tzi.com/cash/common v1.1.255-0.20260407023457-7c560fdea40b
+	git.168tzi.com/cash/common v1.1.285-0.20260523021329-5c81e2aa22ad
 	github.com/gorilla/websocket v1.5.3
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/pkg/errors v0.9.1
@@ -128,4 +128,3 @@ require (
 	sigs.k8s.io/structured-merge-diff/v4 v4.4.1 // indirect
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
-

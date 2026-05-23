@@ -41,6 +41,9 @@ func main() {
 	// 初始化逻辑
 	logic.InitClient(&c)
 
+	logic.InitOriginValidator()
+	upGrader.CheckOrigin = buildCheckOrigin()
+
 	// 初始化prometheus
 	prometheus.StartAgent(c.Prometheus)
 
@@ -111,12 +114,30 @@ func initLog(c *config.Logx) {
 	logx.DisableStat()
 }
 
+// upGrader 的 CheckOrigin 在 main() 中通过 buildCheckOrigin 动态注入
+// 不再依赖 gorilla websocket 默认 "接受任意 Origin" 的行为。
 var (
 	upGrader = websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
+		CheckOrigin: func(r *http.Request) bool {
+			// 默认拒绝；必须由 main() 通过 buildCheckOrigin 注入后才允许升级
+			return false
+		},
 	}
 )
+
+// buildCheckOrigin 返回 Origin 白名单校验函数
+//
+// 由 logic.OriginValidator 在每次握手时调用 system.GetSysLinkSettingByUrl(host) 实时查询，
+// 仅放行启用中的线路，无本地缓存、无静态白名单兜底。
+//   - 请求未携带 Origin（原生客户端 / SDK）时放行。
+//   - 携带 Origin 时严格匹配 host，不命中即拒绝；拒绝日志由 OriginValidator 内部统一打印。
+func buildCheckOrigin() func(r *http.Request) bool {
+	return func(r *http.Request) bool {
+		return logic.GetOriginValidator().IsAllowed(r.Header.Get("Origin"))
+	}
+}
 
 // wsHandler 处理WebSocket连接
 func handler(wsHandler *logic.WsMessageHandler, w http.ResponseWriter, r *http.Request) {
