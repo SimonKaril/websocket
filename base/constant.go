@@ -15,4 +15,6 @@ const (
 	TopicKickoutUserLink = "cash.topic.ws.kickout.user.link"
 
 	DomainKey = "X-Domain"
+
+	SysLinkSettingStatusEnabled = 1
 )
