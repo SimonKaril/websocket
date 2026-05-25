@@ -14,6 +14,7 @@ import (
 
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
+	"git.168tzi.com/cash/common/plugin/mq/kafka"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
@@ -202,10 +203,13 @@ func (p *UserWsInfo) otherSeverKickoutUser(ctx context.Context, bk broker.Broker
 		MsgTime:  time.Now().UnixMilli(),
 		TraceId:  traceId,
 	}
+	shardKey := strconv.FormatInt(msg.UserId, 10)
 	msgData, _ := json.Marshal(msg)
-	err := bk.Publish(base.TopicKickoutUserLink, &broker.Message{
-		Body: msgData,
-	})
+	err := bk.Publish(base.TopicKickoutUserLink, kafka.NewShardMessage(
+		shardKey,
+		map[string]string{"header": "kickoutMsg"},
+		msgData,
+	))
 	if err != nil {
 		logx.WithContext(ctx).Errorf("otherSeverKickoutUser Websocket Send Kafka err  %+v\n", err)
 		return err

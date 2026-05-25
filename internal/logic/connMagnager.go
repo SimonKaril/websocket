@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
+	"git.168tzi.com/cash/common/plugin/mq/kafka"
 	"git.168tzi.com/cash/common/trace"
 	"git.168tzi.com/cash/common/utils"
 	"git.168tzi.com/cash/websocket/base"
@@ -230,10 +232,13 @@ func (p *AdminConnManager) sendOfflineTimeToMq(userId int64) error {
 		UserId:      userId,
 		OfflineTime: time.Now().UnixMilli(),
 	}
+	shardKey := strconv.FormatInt(msg.UserId, 10)
 	bytes, _ := json.Marshal(msg)
-	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
-		Body: bytes,
-	})
+	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, kafka.NewShardMessage(
+		shardKey,
+		map[string]string{"header": "offlineMsg"},
+		bytes,
+	))
 }
 
 type ConnMg struct {
@@ -403,10 +408,13 @@ func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {
 		UserId:      userId,
 		OfflineTime: time.Now().UnixMilli(),
 	}
+	shardKey := strconv.FormatInt(msg.UserId, 10)
 	bytes, _ := json.Marshal(msg)
-	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, &broker.Message{
-		Body: bytes,
-	})
+	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, kafka.NewShardMessage(
+		shardKey,
+		map[string]string{"header": "offlineMsg"},
+		bytes,
+	))
 }
 
 type CompanyOtherInfo struct {
