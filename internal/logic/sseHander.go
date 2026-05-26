@@ -5,9 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
 	"git.168tzi.com/cash/common/idMaker"
 	"git.168tzi.com/cash/common/mq/mqMsg"
 	"git.168tzi.com/cash/common/plugin/mq/broker"
+	"git.168tzi.com/cash/common/plugin/mq/kafka"
 	"git.168tzi.com/cash/common/protocol/app"
 	"git.168tzi.com/cash/common/protocol/users"
 	"git.168tzi.com/cash/common/svcErr"
@@ -15,9 +20,6 @@ import (
 	"git.168tzi.com/cash/websocket/base/sse"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
-	"strconv"
-	"strings"
-	"time"
 )
 
 type SSEHandler struct {
@@ -428,10 +430,15 @@ func sendKickOutMqMessage(KafkaBroker broker.Broker, userId int64, cmd, linkAddr
 		Data:      linkAddr,
 		SendTime:  time.Now().Unix(),
 	}
+	shardKey := strconv.FormatInt(userId, 10)
 	sseMsgByte, _ := json.Marshal(sseMqMsg)
-	bkMsg := broker.Message{Body: sseMsgByte}
+	bkMsg := kafka.NewShardMessage(
+		shardKey,
+		nil,
+		sseMsgByte,
+	)
 
-	err := KafkaBroker.Publish(mqMsg.TopicSseSend, &bkMsg)
+	err := KafkaBroker.Publish(mqMsg.TopicSseSend, bkMsg)
 	if err != nil {
 		logx.Errorf("KafkaSubHandler SseCmdKickOut Kafka publish TopicSseSend err:%v", err)
 		return
