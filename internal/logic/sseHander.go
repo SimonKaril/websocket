@@ -434,7 +434,7 @@ func sendKickOutMqMessage(KafkaBroker broker.Broker, userId int64, cmd, linkAddr
 	sseMsgByte, _ := json.Marshal(sseMqMsg)
 	bkMsg := kafka.NewShardMessage(
 		shardKey,
-		map[string]string{"header": app.SseCmdKickOut},
+		nil,
 		sseMsgByte,
 	)
 

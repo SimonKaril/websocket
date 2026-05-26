@@ -207,7 +207,7 @@ func (p *UserWsInfo) otherSeverKickoutUser(ctx context.Context, bk broker.Broker
 	msgData, _ := json.Marshal(msg)
 	err := bk.Publish(base.TopicKickoutUserLink, kafka.NewShardMessage(
 		shardKey,
-		map[string]string{"header": "kickoutMsg"},
+		nil,
 		msgData,
 	))
 	if err != nil {

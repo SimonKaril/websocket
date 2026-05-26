@@ -236,7 +236,7 @@ func (p *AdminConnManager) sendOfflineTimeToMq(userId int64) error {
 	bytes, _ := json.Marshal(msg)
 	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, kafka.NewShardMessage(
 		shardKey,
-		map[string]string{"header": "offlineMsg"},
+		nil,
 		bytes,
 	))
 }
@@ -412,7 +412,7 @@ func (p *ConnMg) sendOfflineTimeToMq(userId int64) error {
 	bytes, _ := json.Marshal(msg)
 	return p.kafka.Publish(mqMsg.TopicUpdateOfflineTime, kafka.NewShardMessage(
 		shardKey,
-		map[string]string{"header": "offlineMsg"},
+		nil,
 		bytes,
 	))
 }
